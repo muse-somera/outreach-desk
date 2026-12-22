@@ -1,0 +1,167 @@
+/* Outreach Desk. Everything is scoped under .odesk so it can't fight your theme. */
+.odesk {
+	--od-ink: #1a2430;
+	--od-muted: #5a6573;
+	--od-faint: #c5d0dc;
+	--od-paper: #f7f9fb;
+	--od-wash: #eef2f6;
+	--od-rule: #d2dbe5;
+	--od-pine: #1f5f4a;
+	--od-pine-bg: #e2f3ea;
+	--od-blue: #1d4e89;
+	--od-blue-bg: #e3eefb;
+	--od-amber: #8a4b00;
+	--od-amber-bg: #fdecd2;
+	--od-red: #a12d2d;
+	--od-red-bg: #fbe6e6;
+	--od-serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+	box-sizing: border-box;
+	max-width: 960px;
+	margin: 2rem auto;
+	padding: 1.5rem;
+	background: var(--od-paper);
+	color: var(--od-ink);
+	border: 1px solid var(--od-rule);
+	font-size: 16px;
+	line-height: 1.5;
+	text-align: left;
+}
+.odesk *, .odesk *::before, .odesk *::after { box-sizing: border-box; }
+.odesk button, .odesk input, .odesk select, .odesk textarea { font: inherit; color: inherit; }
+.odesk [hidden] { display: none !important; }
+
+.odesk .od-title { font-family: var(--od-serif); font-weight: 600; font-size: 1.75rem; line-height: 1.2; margin: 0 0 .35rem; color: var(--od-ink); }
+.odesk .od-intro { margin: 0 0 1.25rem; color: var(--od-muted); max-width: 70ch; }
+
+/* buttons */
+.odesk .od-btn {
+	display: inline-flex; align-items: center; gap: .4rem;
+	padding: .45rem .85rem; margin: 0;
+	background: #fff; color: var(--od-ink);
+	border: 1px solid var(--od-ink); border-radius: 0;
+	cursor: pointer; font-size: .9rem; line-height: 1.2; text-decoration: none;
+}
+.odesk .od-btn:hover { background: var(--od-wash); }
+.odesk .od-btn:focus-visible, .odesk .od-chip:focus-visible, .odesk .od-tab:focus-visible, .odesk .od-card-head:focus-visible,
+.odesk input:focus-visible, .odesk select:focus-visible, .odesk textarea:focus-visible { outline: 2px solid var(--od-blue); outline-offset: 2px; }
+.odesk .od-btn-primary { background: var(--od-ink); color: #fff; }
+.odesk .od-btn-primary:hover { background: #2c3a4a; }
+.odesk .od-btn-quiet { border-color: var(--od-faint); color: var(--od-muted); }
+.odesk .od-btn-danger { border-color: var(--od-red); color: var(--od-red); }
+.odesk .od-btn-danger:hover { background: var(--od-red-bg); }
+.odesk .od-btn[disabled] { opacity: .5; cursor: default; }
+
+/* admin bar */
+.odesk .od-adminbar {
+	display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between;
+	padding: .6rem .75rem; margin-bottom: 1rem; background: var(--od-wash); border: 1px dashed var(--od-faint);
+}
+.odesk .od-adminbar .od-group { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.odesk .od-seg { display: inline-flex; border: 1px solid var(--od-ink); }
+.odesk .od-seg button { border: 0; border-radius: 0; background: #fff; padding: .35rem .7rem; cursor: pointer; font-size: .85rem; }
+.odesk .od-seg button + button { border-left: 1px solid var(--od-ink); }
+.odesk .od-seg button[aria-pressed="true"] { background: var(--od-ink); color: #fff; }
+.odesk .od-label-sm { font-size: .8rem; color: var(--od-muted); }
+
+/* filter chips */
+.odesk .od-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+.odesk .od-chip {
+	padding: .3rem .7rem; background: transparent; border: 1px solid var(--od-faint); border-radius: 0; cursor: pointer; font-size: .85rem; color: var(--od-ink);
+}
+.odesk .od-chip .od-count { margin-left: .35rem; color: var(--od-muted); font-variant-numeric: tabular-nums; }
+.odesk .od-chip[aria-pressed="true"] { background: var(--od-ink); color: #fff; border-color: var(--od-ink); }
+.odesk .od-chip[aria-pressed="true"] .od-count { color: #cfd8e3; }
+
+/* cards */
+.odesk .od-list { display: grid; gap: .75rem; }
+.odesk .od-card { background: #fff; border: 1px solid var(--od-rule); }
+.odesk .od-card[data-state="overdue"] { border-left: 4px solid var(--od-amber); }
+.odesk .od-card[data-state="waiting"] { border-left: 4px solid var(--od-blue); }
+.odesk .od-card[data-state="replied"] { border-left: 4px solid var(--od-pine); }
+.odesk .od-card[data-state="closed"] { border-left: 4px solid var(--od-faint); }
+.odesk .od-card[data-state="draft"] { border-left: 4px dashed var(--od-faint); }
+.odesk .od-card-head {
+	display: block; width: 100%; padding: .9rem 1rem; text-align: left; background: transparent; border: 0; border-radius: 0; cursor: pointer;
+}
+.odesk .od-card-head:hover { background: var(--od-paper); }
+.odesk .od-card-top { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; justify-content: space-between; }
+.odesk .od-org { font-family: var(--od-serif); font-weight: 600; font-size: 1.1rem; }
+.odesk .od-subject { color: var(--od-ink); margin-top: .1rem; }
+.odesk .od-meta { margin-top: .4rem; font-size: .85rem; color: var(--od-muted); display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.odesk .od-meta strong { color: var(--od-ink); font-weight: 600; }
+
+/* badges */
+.odesk .od-badge { display: inline-block; padding: .1rem .5rem; font-size: .75rem; font-weight: 600; letter-spacing: .02em; border: 1px solid currentColor; white-space: nowrap; }
+.odesk .od-b-waiting, .odesk .od-b-sent, .odesk .od-b-followup { color: var(--od-blue); background: var(--od-blue-bg); }
+.odesk .od-b-overdue, .odesk .od-b-partial { color: var(--od-amber); background: var(--od-amber-bg); }
+.odesk .od-b-replied, .odesk .od-b-addressed, .odesk .od-b-reply { color: var(--od-pine); background: var(--od-pine-bg); }
+.odesk .od-b-closed, .odesk .od-b-draft, .odesk .od-b-open, .odesk .od-b-call, .odesk .od-b-meeting, .odesk .od-b-note { color: var(--od-muted); background: #fff; }
+.odesk .od-b-declined { color: var(--od-red); background: var(--od-red-bg); }
+.odesk .od-b-private { color: var(--od-muted); background: var(--od-wash); border-style: dashed; }
+
+/* detail */
+.odesk .od-detail { border-top: 1px solid var(--od-rule); padding: 0 1rem 1rem; }
+.odesk .od-tabs { display: flex; flex-wrap: wrap; gap: 0; margin: 0 -1rem 1rem; padding: 0 1rem; border-bottom: 1px solid var(--od-rule); background: var(--od-paper); }
+.odesk .od-tab { padding: .6rem .9rem; background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0; cursor: pointer; font-size: .9rem; color: var(--od-muted); margin-bottom: -1px; }
+.odesk .od-tab[aria-selected="true"] { color: var(--od-ink); border-bottom-color: var(--od-ink); font-weight: 600; }
+.odesk .od-panel > :first-child { margin-top: 0; }
+.odesk h3.od-h { font-family: var(--od-serif); font-size: 1.05rem; margin: 1.25rem 0 .5rem; color: var(--od-ink); }
+.odesk .od-note { color: var(--od-muted); font-size: .88rem; margin: .25rem 0 .75rem; }
+.odesk .od-callout { padding: .75rem .9rem; border: 1px solid var(--od-rule); background: var(--od-paper); margin: 0 0 1rem; }
+.odesk .od-callout[data-state="overdue"] { border-color: var(--od-amber); background: var(--od-amber-bg); }
+.odesk .od-callout[data-state="waiting"] { border-color: var(--od-blue); background: var(--od-blue-bg); }
+.odesk .od-callout[data-state="replied"] { border-color: var(--od-pine); background: var(--od-pine-bg); }
+.odesk .od-callout .od-big { font-family: var(--od-serif); font-size: 1.15rem; font-weight: 600; margin: 0 0 .15rem; }
+
+/* asks + timeline */
+.odesk ul.od-asks, .odesk ol.od-events { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.odesk .od-ask { border: 1px solid var(--od-rule); padding: .6rem .75rem; background: #fff; }
+.odesk .od-ask-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-start; }
+.odesk .od-ask-text { flex: 1 1 18rem; margin: 0; white-space: pre-wrap; }
+.odesk .od-ask-note { margin: .4rem 0 0; font-size: .9rem; color: var(--od-muted); white-space: pre-wrap; }
+.odesk .od-event { display: grid; grid-template-columns: 7.5rem 1fr; gap: .25rem .75rem; padding: .6rem .75rem; border: 1px solid var(--od-rule); background: #fff; }
+.odesk .od-event .od-date { color: var(--od-muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.odesk .od-event p { margin: .2rem 0 0; white-space: pre-wrap; }
+.odesk .od-event[data-voided="1"] { opacity: .6; }
+.odesk .od-event[data-voided="1"] p.od-text { text-decoration: line-through; }
+.odesk .od-event a { color: var(--od-blue); }
+@media (max-width: 520px) { .odesk .od-event { grid-template-columns: 1fr; } .odesk { padding: 1rem; } }
+
+/* forms (admin only) */
+.odesk .od-form { display: grid; gap: .6rem; padding: .9rem; border: 1px dashed var(--od-ink); background: #fff; margin: 0 0 1rem; }
+.odesk .od-form.od-inline { margin: .9rem 0 0; }
+.odesk .od-form h3 { margin: 0; font-family: var(--od-serif); font-size: 1.05rem; }
+.odesk .od-grid { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.odesk .od-field { display: grid; gap: .2rem; }
+.odesk .od-field > span { font-size: .8rem; color: var(--od-muted); }
+.odesk .od-field input[type="text"], .odesk .od-field input[type="email"], .odesk .od-field input[type="date"], .odesk .od-field input[type="url"], .odesk .od-field input[type="number"],
+.odesk .od-field select, .odesk .od-field textarea, .odesk select.od-mini {
+	width: 100%; padding: .4rem .5rem; background: #fff; border: 1px solid var(--od-faint); border-radius: 0; font-size: .95rem;
+}
+.odesk .od-field textarea { min-height: 4.5rem; resize: vertical; }
+.odesk .od-check { display: flex; gap: .5rem; align-items: flex-start; font-size: .92rem; }
+.odesk .od-check input { margin-top: .25rem; }
+.odesk .od-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.odesk .od-savebar {
+	position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; justify-content: space-between;
+	margin: 1rem -1rem -1rem; padding: .7rem 1rem; background: var(--od-ink); color: #fff;
+}
+.odesk .od-savebar .od-btn { border-color: #fff; }
+.odesk .od-savebar .od-btn-primary { background: #fff; color: var(--od-ink); }
+.odesk .od-msg { margin: 0 0 1rem; padding: .6rem .8rem; border: 1px solid var(--od-blue); background: var(--od-blue-bg); }
+.odesk .od-msg[data-kind="error"] { border-color: var(--od-red); background: var(--od-red-bg); color: var(--od-red); }
+.odesk .od-empty { padding: 2rem 1rem; text-align: center; color: var(--od-muted); border: 1px dashed var(--od-faint); background: #fff; }
+.odesk .od-foot { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--od-rule); font-size: .8rem; color: var(--od-muted); }
+.odesk .od-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Log-an-email and reminder panels */
+.odesk .od-form > textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: .92rem; line-height: 1.4; padding: .5rem .6rem; border: 1px solid var(--od-rule); border-radius: 0; background: #fff; color: var(--od-ink); min-height: 9rem; resize: vertical; }
+.odesk .od-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.odesk .od-pick li { display: flex; flex-wrap: wrap; gap: .4rem; align-items: baseline; font-size: .92rem; }
+.odesk .od-pick li .od-check { flex: 1 1 18rem; }
+.odesk .od-form input[type="number"] { max-width: 8rem; }
+.odesk .od-pick .od-pick-text { flex: 1 1 16rem; min-width: 0; }
+.odesk .od-pick select.od-mini { width: auto; min-width: 11rem; flex: 0 0 auto; }
+.odesk .od-pick li { padding: .35rem 0; border-bottom: 1px solid var(--od-faint); }
+.odesk .od-pick li:last-child { border-bottom: 0; }
+.odesk .od-pick { margin-bottom: .35rem; }
