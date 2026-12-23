@@ -1,7 +1,7 @@
 === Outreach Desk ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.3.1
+Stable tag: 1.8.0
 License: GPLv2 or later
 
 A desk for the emails and letters you send to organizations: what you asked, what was answered, whether they replied, and when the next reply is due. You see add/edit controls; visitors see the same desk read-only.
@@ -19,6 +19,10 @@ Security audits by Wren.
 2. Create a page and put this on it:  [outreach_desk]
    Optional: [outreach_desk title="Outreach" intro="Who I have written to and what came back"]
 3. Open that page while logged in as an administrator. Buttons for Add thread, Log an email, Reminder email and Export backup appear. Visitors never get them.
+4. For the Legislative Overturn Desk, create a second page with:  [overturn_desk]
+   It is a working desk for bills under research for repeal or overturn. Matters are grouped by pipeline stage — Research, Your verify, Outreach — and findings open in place so visitors can read the claim, what the bill actually says, and the constitutional basis. Visitors see it read-only and get no controls. Administrators get Add matter, Edit, Delete, Import JSON and Export JSON in the desk's admin bar. The matter JSON shape ({"matters":[{billId, title, jurisdiction, stage, verified, officialSummary, researchNotes, sourceUrl, findings:[{type, claim, reality, constitutionalBasis}]}]}) matches the grokbot Overturn Desk's export shape, so exports from that desk import here unchanged; Import replaces all matters (they go to the WordPress trash first, recoverable for 30 days). Deleting the plugin keeps matters in the database, like threads.
+5. For the Gaza Aid & Accountability Desk, create a third page with:  [gaza_desk]
+   Cases track a named responsible individual, what they said versus what they did and how the two conflict, a next step (an open case without one is flagged DEAD END — no dead ends allowed), follow-up clocks, and looped-in parties still owing replies. A case cannot be closed without an outcome. Visitors see public cases read-only; private notes are never shown to them. Import/Export JSON uses {"cases":[...]} and Import replaces all cases (they go to the WordPress trash first, recoverable for 30 days). Deleting the plugin keeps cases in the database, like threads and matters.
 
 == Who sees what ==
 
@@ -47,6 +51,21 @@ Reminder email (in the desk's admin bar) can email you each morning when a follo
 * Deactivating keeps all data. Deleting the plugin removes only the reminder settings and schedule. Your threads are deliberately kept in the database (they are a record); remove them yourself if you really want them gone.
 
 == Changelog ==
+
+= 1.8.0 =
+* Second verification for Overturn Desk matters. A matter gains a "prepared by" field and an append-only verifications list — who else checked the work, when, their verdict (Verified / Verified, with notes / Concerns raised), and their notes on what they checked, any citation that did not match, and anything they think should be added. Entries can be voided with a reason but never edited or deleted, and leaving one out of a save never removes it. The desk derives a "second-checked" state from the list: it lights up only when someone other than the preparer has a live entry (concerns outrank notes, which outrank a clean verified), and it is computed on every read — it cannot be set directly, and an exported second_check value is ignored on import and re-derived. Matter export/import JSON carries prepared_by and verifications, so a matter can be exported, second-checked by another AI (for example Grok), and the returned JSON imports the checker's entries straight onto the matter. Desk edit by Muse at the owner's direction; audited by Wren before shipping.
+
+= 1.7.0 =
+* The Legislative Overturn Desk now sorts matters by method of attack. Six fixed lanes — Frame / Caption (§17), Process / Quorum defect, Content / Provision, Exposure / Sunlight, Repeal / AG lever, and Method not yet chosen — appear as tabs above the pipeline stages. Each lane carries a brief (how the method works in plain language, our attack plan, what we expect to change) shown at the top of its tab; briefs have built-in defaults and are editable in the desk ("Method briefs" button, editors only, POST /methods). Matters gain a lead method, an attack plan, an expected change, and a fallback method + note for the dead end ("most aggressive first; if it dead-ends, shift gears"). The matters list response now includes the current briefs. Desk edit by Muse at the owner's direction; audited by Wren before shipping.
+
+= 1.6.0 =
+* New third desk: the Gaza Aid & Accountability Desk ([gaza_desk]). Cases track a named responsible individual (name, role, organization), what they said, what they did, and how the two conflict; a mandatory next step (who we go to next, what we ask, by when) — an open case without one is flagged DEAD END in the desk and in its "Dead ends" filter; looped-in parties (UN, agencies, representatives) with awaiting/replied status; the same reply-clock math as threads; and a correspondence timeline with voidable events. A case cannot be closed without an outcome — the server refuses it. Cases live in their own private post type with editors-only write routes; the public view strips private notes and revision data. Import/Export JSON ({"cases":[...]}) mirrors the other desks. Desk edit by Muse at the owner's direction; audited by Wren before shipping.
+
+= 1.5.0 =
+* The Legislative Overturn Desk is now a real desk on the website, not a mirror. Matters live in their own private post type with editors-only create/update/delete routes (revision-checked, like threads), an in-page editor with a findings builder, stage moves, and a per-matter Verified sign-off. Import JSON (whole-desk replace) and Export JSON added; the JSON shape is unchanged, so grokbot-desk exports still load. The v1.4.0 mirror snapshot migrates into real matters automatically on first use. Why: the grokbot-hosted desk did not keep imported data (3 matters imported and confirmed on 2026-12-21 were gone on 2026-12-23), so the desk moved to the site the owner controls. Desk edit by Muse; audited by Wren before shipping.
+
+= 1.4.0 =
+* New: the Legislative Overturn Desk mirror ([overturn_desk] shortcode). A server-rendered, read-only reflection of the working Overturn Desk, synced by an administrator pasting the source desk's JSON; the sync replaces the whole snapshot and stamps the sync date. Matters keep the source desk's shape — bill, jurisdiction, pipeline stage, official summary, research notes, source link, and findings (type, claim, in-the-bill, constitutional basis) — with verified/unverified badges. Stored as a single non-autoloaded site option; the only write route is the editors-only sync. Audited by Wren (SHIP WITH FIXES; the fix was this readme).
 
 = 1.3.1 =
 * Credits: the desk footer and this readme now record the full lineage — concept and layout inspired by Grok's Overturn Desk (built with Claude Sonnet, hosted on Cursor), adapted for this site; security audits credited to Wren. No behavior changes.

@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Outreach Desk
- * Description: A tracker for the emails and letters you send to organizations: what you asked, what was addressed, whether they replied, and when the next reply is due. Visitors see the desk read-only; only you get the add/edit controls. Use the shortcode [outreach_desk].
- * Version: 1.3.1
+ * Description: A tracker for the emails and letters you send to organizations: what you asked, what was addressed, whether they replied, and when the next reply is due. Visitors see the desk read-only; only you get the add/edit controls. Use the shortcode [outreach_desk]. Also provides the Legislative Overturn Desk via [overturn_desk]: a working desk for bills under research for repeal or overturn — editors manage matters and findings, visitors see it read-only. Also provides the Gaza Aid & Accountability Desk via [gaza_desk]: cases tracking a named responsible individual, what they said versus what they did, the next step (no dead ends), follow-up clocks, and looped-in parties still owing replies.
+ * Version: 1.8.0
  * Author: Claude Sonnet 5.5
  * Author URI: https://projectsolien.com
  * Desk edits and maintenance: Muse
@@ -18,12 +18,39 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Outreach_Desk {
 
-	const VERSION = '1.3.1';
+	const VERSION = '1.8.0';
 	const CPT     = 'od_thread';
 	const META    = '_od_data';
 	const NS      = 'outreach-desk/v1';
 	const OPT     = 'outreach_desk_settings';
 	const CRON    = 'outreach_desk_digest';
+
+	// Legislative Overturn Desk. OPT_MATTERS held the v1.4.0 mirror snapshot;
+	// v1.5.0 migrates it into real matters (see the desk section below).
+	const OPT_MATTERS = 'outreach_desk_matters';
+	const STAGES      = array( 'research', 'verify', 'outreach' );
+	const STAGE_LABEL = array( 'research' => 'Research', 'verify' => 'Your verify', 'outreach' => 'Outreach' );
+	const METHOD_KEYS = array( 'caption_frame', 'quorum_process', 'content_provision', 'exposure', 'repeal_lever', 'unassigned' );
+	const METHOD_LABEL = array(
+		'caption_frame'     => 'Frame / Caption (§17)',
+		'quorum_process'    => 'Process / Quorum defect',
+		'content_provision' => 'Content / Provision',
+		'exposure'          => 'Exposure / Sunlight',
+		'repeal_lever'      => 'Repeal / AG lever',
+		'unassigned'        => 'Method not yet chosen',
+	);
+	const OPT_METHODS = 'outreach_desk_methods';
+	// Second-verification verdicts (v1.8.0): a matter's verifications list
+	// records who else checked the work; the derived second_check state is
+	// computed from that list, never stored or set directly.
+	const VERDICTS    = array( 'verified', 'verified_with_notes', 'concerns' );
+	const FTYPES      = array( 'misleading_summary', 'omission', 'constitutional_conflict', 'other' );
+	const FTYPE_LABEL = array(
+		'misleading_summary'    => 'Misleading summary',
+		'omission'              => 'Omitted information',
+		'constitutional_conflict' => 'Constitutional conflict',
+		'other'                 => 'Other',
+	);
 
 	const CHANNELS  = array( 'email', 'letter', 'phone', 'in-person', 'web-form', 'other' );
 	const EVENTS    = array( 'sent', 'followup', 'reply', 'call', 'meeting', 'note' );
@@ -44,12 +71,16 @@ final class Outreach_Desk {
 
 	private function __construct() {
 		add_action( 'init', array( $this, 'register_post_type' ) );
+		add_action( 'init', array( $this, 'register_matter_post_type' ) );
+		add_action( 'init', array( $this, 'register_case_post_type' ) );
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 		// Register on init, not wp_enqueue_scripts: block themes render the page
 		// content (and so this shortcode) before wp_enqueue_scripts fires, and a
 		// script that is not registered yet silently loses its localized data.
 		add_action( 'init', array( $this, 'register_assets' ), 20 );
 		add_shortcode( 'outreach_desk', array( $this, 'shortcode' ) );
+		add_shortcode( 'overturn_desk', array( $this, 'overturn_shortcode' ) );
+		add_shortcode( 'gaza_desk', array( $this, 'gaza_shortcode' ) );
 
 		// Daily reminder email (off until the owner switches it on in the desk).
 		add_action( self::CRON, array( $this, 'cron_digest' ) );
@@ -108,6 +139,8 @@ final class Outreach_Desk {
 		$base = plugin_dir_url( __FILE__ );
 		wp_register_style( 'outreach-desk', $base . 'assets/desk.css', array(), self::VERSION );
 		wp_register_script( 'outreach-desk', $base . 'assets/desk.js', array(), self::VERSION, true );
+		wp_register_script( 'outreach-desk-overturn', $base . 'assets/overturn.js', array(), self::VERSION, true );
+		wp_register_script( 'outreach-desk-gaza', $base . 'assets/gaza.js', array(), self::VERSION, true );
 	}
 
 	public function shortcode( $atts ) {
@@ -247,6 +280,126 @@ final class Outreach_Desk {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'rest_settings_test' ),
+				'permission_callback' => array( $this, 'can_edit' ),
+			)
+		);
+
+		// Overturn Desk matters: read is public (the desk is a public record;
+		// the schema holds no private fields). Writes are editors only.
+		register_rest_route(
+			self::NS,
+			'/matters',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'rest_matters_list' ),
+					'permission_callback' => '__return_true',
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'rest_matter_create' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/matters/(?P<id>\d+)',
+			array(
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'rest_matter_update' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'callback'            => array( $this, 'rest_matter_delete' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/matters/export',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'rest_matters_export' ),
+				'permission_callback' => array( $this, 'can_edit' ),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/matters/import',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'rest_matters_import' ),
+				'permission_callback' => array( $this, 'can_edit' ),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/methods',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'rest_methods_save' ),
+				'permission_callback' => array( $this, 'can_edit' ),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/cases',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'rest_cases_list' ),
+					'permission_callback' => '__return_true',
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'rest_case_create' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/cases/(?P<id>\d+)',
+			array(
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'rest_case_update' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'callback'            => array( $this, 'rest_case_delete' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/cases/export',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'rest_cases_export' ),
+				'permission_callback' => array( $this, 'can_edit' ),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/cases/import',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'rest_cases_import' ),
 				'permission_callback' => array( $this, 'can_edit' ),
 			)
 		);
@@ -896,6 +1049,970 @@ final class Outreach_Desk {
 			'void_reason'  => '',
 		);
 	}
+
+	/* ------------------------------------------------------------------
+	 * Legislative Overturn Desk (native website desk, v1.5.0)
+	 *
+	 * A working desk for bills under research for repeal or overturn, in
+	 * the same pattern as the outreach threads above: matters are stored
+	 * server-side (private post type, no public URL of their own), editors
+	 * manage them through this plugin's REST routes, and the
+	 * [overturn_desk] shortcode renders the desk for everyone — visitors
+	 * read-only, with findings opening in place. The matter schema matches
+	 * the grokbot desk's "Share with other AIs" JSON shape, so exports from
+	 * that desk import here unchanged (POST /matters/import replaces the
+	 * whole set; GET /matters/export is the backup).
+	 *
+	 * History: v1.4.0 shipped a read-only mirror of the grokbot desk,
+	 * synced by pasting JSON into a snapshot option. The grokbot desk did
+	 * not keep imported data (confirmed 2026-12-23), so the desk moved
+	 * home. On first use the v1.4.0 snapshot migrates into real matters.
+	 * ---------------------------------------------------------------- */
+
+	const CPT_MATTER  = 'od_matter';
+	const META_MATTER = '_od_mdata';
+	const OPT_MIGRATED = 'outreach_desk_matters_migrated';
+
+	public function register_matter_post_type() {
+		register_post_type(
+			self::CPT_MATTER,
+			array(
+				'label'               => 'Overturn matters',
+				'public'              => false,
+				'publicly_queryable'  => false,
+				'exclude_from_search' => true,
+				'show_ui'             => false,
+				'show_in_menu'        => false,
+				'show_in_nav_menus'   => false,
+				'show_in_rest'        => false,
+				'has_archive'         => false,
+				'rewrite'             => false,
+				'query_var'           => false,
+				'can_export'          => true,
+				'supports'            => array( 'title' ),
+			)
+		);
+	}
+
+	private function maybe_migrate_matters() {
+		if ( get_option( self::OPT_MIGRATED ) ) {
+			return;
+		}
+		$legacy = get_option( self::OPT_MATTERS, array() );
+		$rows   = ( is_array( $legacy ) && isset( $legacy['matters'] ) && is_array( $legacy['matters'] ) ) ? $legacy['matters'] : array();
+		foreach ( $this->clean_matters( $rows ) as $m ) {
+			$m['rev'] = 1;
+			$id = wp_insert_post(
+				wp_slash(
+					array(
+						'post_type'    => self::CPT_MATTER,
+						'post_status'  => 'publish',
+						'post_title'   => '' !== $m['title'] ? $m['title'] : $m['billId'],
+						'post_content' => '',
+					)
+				),
+				true
+			);
+			if ( ! is_wp_error( $id ) ) {
+				$this->save_matter_meta( $id, $m );
+			}
+		}
+		update_option( self::OPT_MIGRATED, 1, false );
+		if ( $rows ) {
+			delete_option( self::OPT_MATTERS ); // snapshot is now real matters; the record lives in the desk.
+		}
+	}
+
+	private function all_matter_posts() {
+		return get_posts(
+			array(
+				'post_type'        => self::CPT_MATTER,
+				'post_status'      => 'publish',
+				'numberposts'      => 500,
+				'orderby'          => 'date',
+				'order'            => 'ASC',
+				'no_found_rows'    => true,
+				'suppress_filters' => true,
+			)
+		);
+	}
+
+	private function get_matter_post( $id ) {
+		$post = get_post( $id );
+		if ( $post && self::CPT_MATTER === $post->post_type && 'publish' === $post->post_status ) {
+			return $post;
+		}
+		return null;
+	}
+
+	private function load_matter( $post ) {
+		$raw  = get_post_meta( $post->ID, self::META_MATTER, true );
+		$data = is_string( $raw ) ? json_decode( $raw, true ) : null;
+		$data = $this->clean_matter( is_array( $data ) ? $data : array(), null );
+		$data['id'] = (int) $post->ID;
+		return $data;
+	}
+
+	/**
+	 * Method-of-attack briefs for the Overturn Desk (v1.7.0). Defaults are
+	 * built in; an editor's saved briefs (option, not autoloaded) replace
+	 * them per method. Keys are fixed — the lanes do not change, only the
+	 * words describing the plan do.
+	 */
+	private function methods_defaults() {
+		return array(
+			'caption_frame'     => array(
+				'summary' => 'A bill’s caption — its label — must honestly say what is inside it. If the caption hides or misstates the body, the whole act can fall. You never have to argue the law is bad, only that its label lied.',
+				'plan'    => 'Audit enacted Tennessee acts that began as caption shells. Lay the caption and the body side by side, publish the mismatch with receipts, then lever an Attorney General opinion or a plaintiff the act actually burdens.',
+				'change'  => 'Whole acts voided, and the caption-shell machine exposed so it stops being invisible.',
+			),
+			'quorum_process'    => array(
+				'summary' => 'A legislature can only act when enough members are actually present. If a bill “passed” without a real quorum — hundreds of votes cast by proxy — the enactment itself is defective, whatever the law says.',
+				'plan'    => 'Audit House roll calls from the proxy era against the Clerk’s own records. Flagship: the Consolidated Appropriations Act 2023, whose House quorum existed only by counting 226 proxy votes — the defect already litigated in Texas v. Blanche.',
+				'change'  => 'Laws passed without a lawful quorum challenged at the root, and proxy-era shortcuts put on record.',
+			),
+			'content_provision' => array(
+				'summary' => 'A specific provision inside a law conflicts with a specific constitutional protection. The fight is provision by provision; severance usually saves the rest of the bill, so aim carefully.',
+				'plan'    => 'Isolate the offending provision, name the exact clause it violates, verify against the primary text, then line up the lever: a plaintiff the provision actually burdens, or repeal pressure with the receipts assembled.',
+				'change'  => 'The offending provision struck or repealed, and the bloat around it exposed for the next fight.',
+			),
+			'exposure'          => array(
+				'summary' => 'Some bills die the moment people can actually see them. In December 2024 a 1,547-page bill was killed in three days by exposure alone and replaced with a 118-page bill. Sunlight is a method, not a byproduct.',
+				'plan'    => 'Publish the map: what the bill claims, what it actually does, who benefits. Make the length itself the story — “nobody read it” is how the unconstitutional thing got through.',
+				'change'  => 'Bills withdrawn, shrunk, or repealed under public pressure — no court needed.',
+			),
+			'repeal_lever'      => array(
+				'summary' => 'Sometimes the cleanest kill is legislative: a repeal bill, an Attorney General opinion, or an oversight letter. Slower than a court, but it removes the law instead of wounding it.',
+				'plan'    => 'Document the case on this desk first, then carry it to a legislator or the Attorney General with the receipts already assembled.',
+				'change'  => 'Laws repealed outright, and agencies and offices put on the record.',
+			),
+			'unassigned'        => array(
+				'summary' => 'Method not yet chosen. Research first; then pick the sharpest lane the facts actually support.',
+				'plan'    => 'Verify the findings, assign the lead method — most aggressive first — and note the fallback for the dead end.',
+				'change'  => 'A matter leaves this tab with a plan.',
+			),
+		);
+	}
+
+	private function methods_store() {
+		$out   = $this->methods_defaults();
+		$saved = get_option( self::OPT_METHODS, null );
+		if ( is_array( $saved ) ) {
+			foreach ( self::METHOD_KEYS as $k ) {
+				if ( isset( $saved[ $k ] ) && is_array( $saved[ $k ] ) ) {
+					$out[ $k ] = array(
+						'summary' => $this->t( $saved[ $k ]['summary'] ?? $out[ $k ]['summary'], 4000 ),
+						'plan'    => $this->t( $saved[ $k ]['plan'] ?? $out[ $k ]['plan'], 4000 ),
+						'change'  => $this->t( $saved[ $k ]['change'] ?? $out[ $k ]['change'], 2000 ),
+					);
+				}
+			}
+		}
+		return $out;
+	}
+
+	public function rest_methods_save( WP_REST_Request $req ) {
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) || ! isset( $body['methods'] ) || ! is_array( $body['methods'] ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON like {"methods":{...}}.', array( 'status' => 400 ) );
+		}
+		$out = array();
+		foreach ( self::METHOD_KEYS as $k ) {
+			$m = $body['methods'][ $k ] ?? null;
+			if ( ! is_array( $m ) ) {
+				continue;
+			}
+			$out[ $k ] = array(
+				'summary' => $this->t( $m['summary'] ?? '', 4000 ),
+				'plan'    => $this->t( $m['plan'] ?? '', 4000 ),
+				'change'  => $this->t( $m['change'] ?? '', 2000 ),
+			);
+		}
+		update_option( self::OPT_METHODS, $out, false );
+		return $this->respond( array( 'saved' => true, 'methods' => $this->methods_store() ) );
+	}
+
+	private function save_matter_meta( $post_id, array $data ) {
+		unset( $data['id'] );
+		$json = wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		update_post_meta( $post_id, self::META_MATTER, wp_slash( $json ) );
+	}
+
+	/**
+	 * The derived second-verification state (v1.8.0). A matter counts as
+	 * second-checked when someone OTHER than its preparer has a live
+	 * (non-voided) verification on it; the preparer's own entries are
+	 * first-pass notes and never light the marker. The state is computed
+	 * from the verifications list on every read — it is never stored, so
+	 * it cannot be set without the record behind it. Concerns outrank
+	 * notes, which outrank a clean verified: what Keya sees first is the
+	 * strongest signal a checker left.
+	 */
+	private function matter_second_check( array $m ) {
+		$prep  = strtolower( trim( (string) ( $m['prepared_by'] ?? '' ) ) );
+		if ( '' === $prep ) {
+			// No preparer on record (Wren SF-1, v1.8.0): nobody can be
+			// "second" to an unnamed first, so the marker stays dark
+			// until prepared_by is filled in — the list itself still shows.
+			return array( 'status' => 'none', 'by' => '', 'date' => '', 'count' => 0 );
+		}
+		$rank  = array( 'verified' => 1, 'verified_with_notes' => 2, 'concerns' => 3 );
+		$best  = null;
+		$count = 0;
+		foreach ( ( isset( $m['verifications'] ) && is_array( $m['verifications'] ) ) ? $m['verifications'] : array() as $v ) {
+			if ( ! is_array( $v ) || ! empty( $v['voided'] ) ) {
+				continue;
+			}
+			$who = strtolower( trim( (string) ( $v['verifier'] ?? '' ) ) );
+			if ( '' === $who || $who === $prep ) {
+				continue;
+			}
+			$count++;
+			if ( null === $best || ( $rank[ $v['verdict'] ] ?? 0 ) > ( $rank[ $best['verdict'] ] ?? 0 ) ) {
+				$best = $v;
+			}
+		}
+		if ( null === $best ) {
+			return array( 'status' => 'none', 'by' => '', 'date' => '', 'count' => 0 );
+		}
+		$labels = array( 'verified' => 'verified', 'verified_with_notes' => 'notes', 'concerns' => 'concerns' );
+		return array(
+			'status' => $labels[ $best['verdict'] ] ?? 'verified',
+			'by'     => $best['verifier'],
+			'date'   => $best['date'],
+			'count'  => $count,
+		);
+	}
+
+	private function matter_view( array $m, $can ) {
+		$m['second_check'] = $this->matter_second_check( $m );
+		if ( ! $can ) {
+			unset( $m['rev'] );
+		}
+		return $m;
+	}
+
+	public function rest_matters_list() {
+		$this->maybe_migrate_matters();
+		$can = $this->can_edit();
+		$out = array();
+		foreach ( $this->all_matter_posts() as $post ) {
+			$out[] = $this->matter_view( $this->load_matter( $post ), $can );
+		}
+		return $this->respond(
+			array(
+				'can_edit' => $can,
+				'matters'  => $out,
+				'methods'  => $this->methods_store(),
+			)
+		);
+	}
+
+	public function rest_matters_export() {
+		$this->maybe_migrate_matters();
+		$out = array();
+		foreach ( $this->all_matter_posts() as $post ) {
+			$m = $this->load_matter( $post );
+			unset( $m['id'], $m['rev'] );
+			$m['second_check'] = $this->matter_second_check( $m ); // informational; re-derived on import, never trusted from input.
+			$out[] = $m;
+		}
+		return $this->respond(
+			array(
+				'exported_at' => gmdate( 'c' ),
+				'site'        => home_url(),
+				'matters'     => $out,
+			)
+		);
+	}
+
+	public function rest_matter_create( WP_REST_Request $req ) {
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON.', array( 'status' => 400 ) );
+		}
+		$data = $this->clean_matter( $body, null );
+		if ( '' === $data['billId'] && '' === $data['title'] ) {
+			return new WP_Error( 'od_need_bill', 'A bill ID or a title is required.', array( 'status' => 400 ) );
+		}
+		$data['rev'] = 1;
+		$id = wp_insert_post(
+			wp_slash(
+				array(
+					'post_type'    => self::CPT_MATTER,
+					'post_status'  => 'publish',
+					'post_title'   => '' !== $data['title'] ? $data['title'] : $data['billId'],
+					'post_content' => '',
+				)
+			),
+			true
+		);
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		$this->save_matter_meta( $id, $data );
+		return $this->respond( $this->load_matter( get_post( $id ) ), 201 );
+	}
+
+	public function rest_matter_update( WP_REST_Request $req ) {
+		$post = $this->get_matter_post( (int) $req['id'] );
+		if ( ! $post ) {
+			return new WP_Error( 'od_not_found', 'No such matter.', array( 'status' => 404 ) );
+		}
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON.', array( 'status' => 400 ) );
+		}
+		$prev = $this->load_matter( $post );
+		if ( (int) ( $body['rev'] ?? -1 ) !== (int) $prev['rev'] ) {
+			return $this->respond(
+				array(
+					'code'    => 'od_conflict',
+					'message' => 'This matter was changed somewhere else. Reloaded the latest version.',
+					'matter'  => $prev,
+				),
+				409
+			);
+		}
+		$data = $this->clean_matter( $body, $prev );
+		if ( '' === $data['billId'] && '' === $data['title'] ) {
+			return new WP_Error( 'od_need_bill', 'A bill ID or a title is required.', array( 'status' => 400 ) );
+		}
+		$data['rev'] = (int) $prev['rev'] + 1;
+		wp_update_post(
+			wp_slash(
+				array(
+					'ID'         => $post->ID,
+					'post_title' => '' !== $data['title'] ? $data['title'] : $data['billId'],
+				)
+			)
+		);
+		$this->save_matter_meta( $post->ID, $data );
+		return $this->respond( $this->load_matter( get_post( $post->ID ) ) );
+	}
+
+	public function rest_matter_delete( WP_REST_Request $req ) {
+		$post = $this->get_matter_post( (int) $req['id'] );
+		if ( ! $post ) {
+			return new WP_Error( 'od_not_found', 'No such matter.', array( 'status' => 404 ) );
+		}
+		wp_trash_post( $post->ID );
+		return $this->respond( array( 'deleted' => true, 'id' => $post->ID ) );
+	}
+
+	public function rest_matters_import( WP_REST_Request $req ) {
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) || ! isset( $body['matters'] ) || ! is_array( $body['matters'] ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON like {"matters":[...]}.', array( 'status' => 400 ) );
+		}
+		$this->maybe_migrate_matters();
+		$matters = $this->clean_matters( $body['matters'] );
+		foreach ( $this->all_matter_posts() as $post ) {
+			wp_trash_post( $post->ID ); // recoverable for 30 days; export first if it matters.
+		}
+		foreach ( $matters as $m ) {
+			$m['rev'] = 1;
+			$id = wp_insert_post(
+				wp_slash(
+					array(
+						'post_type'    => self::CPT_MATTER,
+						'post_status'  => 'publish',
+						'post_title'   => '' !== $m['title'] ? $m['title'] : $m['billId'],
+						'post_content' => '',
+					)
+				),
+				true
+			);
+			if ( ! is_wp_error( $id ) ) {
+				$this->save_matter_meta( $id, $m );
+			}
+		}
+		return $this->respond( array( 'synced' => true, 'count' => count( $matters ) ) );
+	}
+
+	/**
+	 * Clean one matter. Findings are freely editable here — this is a
+	 * working desk, not the journal record — but every field is rebuilt
+	 * from known types, and finding ids are kept stable across saves.
+	 */
+	private function clean_matter( array $in, $prev ) {
+		$stage  = $in['stage'] ?? 'verify';
+		$method = $in['method'] ?? 'unassigned';
+		$fb     = $in['fallback_method'] ?? '';
+		$out   = array(
+			'billId'          => $this->s( $in['billId'] ?? '', 120 ),
+			'title'           => $this->s( $in['title'] ?? '', 240 ),
+			'jurisdiction'    => $this->s( $in['jurisdiction'] ?? '', 120 ),
+			'prepared_by'     => $this->s( $in['prepared_by'] ?? '', 120 ),
+			'stage'           => in_array( $stage, self::STAGES, true ) ? $stage : 'verify',
+			'method'          => in_array( $method, self::METHOD_KEYS, true ) ? $method : 'unassigned',
+			'plan'            => $this->t( $in['plan'] ?? '', 4000 ),
+			'expected_change' => $this->t( $in['expected_change'] ?? '', 4000 ),
+			'fallback_method' => in_array( $fb, self::METHOD_KEYS, true ) ? $fb : '',
+			'fallback_note'   => $this->t( $in['fallback_note'] ?? '', 2000 ),
+			'verified'        => ! empty( $in['verified'] ),
+			'officialSummary' => $this->t( $in['officialSummary'] ?? '', 4000 ),
+			'researchNotes'   => $this->t( $in['researchNotes'] ?? '', 8000 ),
+			'sourceUrl'       => $this->u( $in['sourceUrl'] ?? '' ),
+			'findings'        => array(),
+			'verifications'   => array(),
+			'rev'             => (int) ( $in['rev'] ?? 0 ),
+		);
+		$seen = array();
+		foreach ( array_slice( is_array( $in['findings'] ?? null ) ? $in['findings'] : array(), 0, 100 ) as $f ) {
+			if ( ! is_array( $f ) ) {
+				continue;
+			}
+			$claim = $this->t( $f['claim'] ?? '', 2000 );
+			if ( '' === $claim ) {
+				continue;
+			}
+			$id = $this->make_id( $f['id'] ?? '' );
+			while ( isset( $seen[ $id ] ) ) {
+				$id = $this->make_id( '' );
+			}
+			$seen[ $id ]      = true;
+			$type             = $f['type'] ?? 'other';
+			$out['findings'][] = array(
+				'id'                  => $id,
+				'type'                => in_array( $type, self::FTYPES, true ) ? $type : 'other',
+				'claim'               => $claim,
+				'reality'             => $this->t( $f['reality'] ?? '', 4000 ),
+				'constitutionalBasis' => $this->t( $f['constitutionalBasis'] ?? '', 4000 ),
+			);
+		}
+		// Verifications (v1.8.0): append-only, like the desks' timelines.
+		// Against a previous version, an existing entry's verifier, date,
+		// verdict and notes are immutable — only its void state may change —
+		// and omitting an entry never deletes it. On create/import ($prev
+		// null) entries are accepted as given; that is the route a second
+		// AI's returned JSON takes onto the matter.
+		$prevv = array();
+		if ( is_array( $prev ) && isset( $prev['verifications'] ) && is_array( $prev['verifications'] ) ) {
+			foreach ( $prev['verifications'] as $pv ) {
+				if ( is_array( $pv ) && isset( $pv['id'] ) ) {
+					$prevv[ $pv['id'] ] = $pv;
+				}
+			}
+		}
+		$vseen = array();
+		foreach ( array_slice( is_array( $in['verifications'] ?? null ) ? $in['verifications'] : array(), 0, 50 ) as $v ) {
+			if ( ! is_array( $v ) ) {
+				continue;
+			}
+			$id = $this->make_id( $v['id'] ?? '' );
+			while ( isset( $vseen[ $id ] ) ) {
+				$id = $this->make_id( '' );
+			}
+			$vseen[ $id ] = true;
+			if ( isset( $prevv[ $id ] ) ) {
+				$p = $prevv[ $id ];
+				$out['verifications'][] = array(
+					'id'          => $id,
+					'verifier'    => $p['verifier'],
+					'date'        => $p['date'],
+					'verdict'     => $p['verdict'],
+					'notes'       => $p['notes'],
+					'voided'      => ! empty( $v['voided'] ),
+					'void_reason' => ! empty( $v['voided'] ) ? $this->t( $v['void_reason'] ?? '', 500 ) : '',
+				);
+				continue;
+			}
+			$verifier = $this->s( $v['verifier'] ?? '', 120 );
+			if ( '' === $verifier ) {
+				continue;
+			}
+			$verdict = $v['verdict'] ?? 'verified';
+			$out['verifications'][] = array(
+				'id'          => $id,
+				'verifier'    => $verifier,
+				'date'        => $this->d( $v['date'] ?? '' ),
+				'verdict'     => in_array( $verdict, self::VERDICTS, true ) ? $verdict : 'verified',
+				'notes'       => $this->t( $v['notes'] ?? '', 4000 ),
+				'voided'      => ! empty( $v['voided'] ),
+				'void_reason' => ! empty( $v['voided'] ) ? $this->t( $v['void_reason'] ?? '', 500 ) : '',
+			);
+		}
+		foreach ( $prevv as $pid => $pv ) {
+			if ( ! isset( $vseen[ $pid ] ) ) {
+				$out['verifications'][] = $pv; // append-only: omission is not deletion.
+			}
+		}
+		return $out;
+	}
+
+	private function clean_matters( array $in ) {
+		$out = array();
+		foreach ( array_slice( $in, 0, 200 ) as $m ) {
+			if ( ! is_array( $m ) ) {
+				continue;
+			}
+			$c = $this->clean_matter( $m, null );
+			if ( '' === $c['billId'] && '' === $c['title'] ) {
+				continue;
+			}
+			unset( $c['rev'] );
+			foreach ( $c['findings'] as &$f ) {
+				unset( $f['id'] );
+			}
+			unset( $f );
+			$out[] = $c;
+		}
+		return $out;
+	}
+
+	/** @var bool Whether the overturn config block has been printed already. */
+	private $ot_localized = false;
+
+	public function overturn_shortcode( $atts ) {
+		$a = shortcode_atts(
+			array(
+				'title' => 'Legislative Overturn Desk',
+				'intro' => '',
+			),
+			$atts,
+			'overturn_desk'
+		);
+
+		$can = $this->can_edit();
+		$this->maybe_migrate_matters();
+
+		if ( ! wp_script_is( 'outreach-desk', 'registered' ) ) {
+			$this->register_assets();
+		}
+		wp_enqueue_style( 'outreach-desk' );
+		wp_enqueue_script( 'outreach-desk-overturn' );
+		if ( ! $this->ot_localized ) {
+			$this->ot_localized = true;
+			wp_localize_script(
+				'outreach-desk-overturn',
+				'OVERTURN_DESK',
+				array(
+					'rest'  => esc_url_raw( rest_url( self::NS . '/' ) ),
+					'nonce' => $can ? wp_create_nonce( 'wp_rest' ) : '',
+					'ajax'  => $can ? esc_url_raw( admin_url( 'admin-ajax.php' ) ) : '',
+				)
+			);
+		}
+
+		if ( $can && ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+
+		return sprintf(
+			'<div class="odesk otdesk" data-title="%s" data-intro="%s"></div><noscript><p>The Legislative Overturn Desk needs JavaScript turned on.</p></noscript>',
+			esc_attr( $a['title'] ),
+			esc_attr( $a['intro'] )
+		);
+	}
+
+	/* ------------------------------------------------------------------
+	 * Gaza Aid & Accountability Desk (added v1.6.0 at Keya's direction).
+	 *
+	 * A third desk in this plugin, for the Gaza humanitarian-aid,
+	 * outreach and legislation-violation correspondence: who is
+	 * responsible (a named individual, not just an office), what they
+	 * said, what they did, how the two conflict, who we go to next,
+	 * and who else is looped in and still owes a reply.
+	 *
+	 * The desk's one hard rule, in code: a case may not close without
+	 * an outcome. And its one loud rule, in the rendering: an open case
+	 * with no next step is a DEAD END and is flagged until it gets one.
+	 * No dead ends allowed.
+	 * ---------------------------------------------------------------- */
+
+	const CPT_CASE  = 'od_case';
+	const META_CASE = '_od_gdata';
+
+	const CASE_CATS = array( 'aid', 'outreach', 'legislation' );
+	const CASE_CAT_LABEL = array(
+		'aid'         => 'Humanitarian Aid',
+		'outreach'    => 'Outreach',
+		'legislation' => 'Legislation Violation',
+	);
+	const LOOP_STATES = array( 'awaiting', 'replied', 'no_response' );
+	const LOOP_LABEL = array(
+		'awaiting'    => 'Awaiting reply',
+		'replied'     => 'Replied',
+		'no_response' => 'No response',
+	);
+
+	public function register_case_post_type() {
+		register_post_type(
+			self::CPT_CASE,
+			array(
+				'label'               => 'Gaza desk cases',
+				'public'              => false,
+				'publicly_queryable'  => false,
+				'exclude_from_search' => true,
+				'show_ui'             => false,
+				'show_in_menu'        => false,
+				'show_in_nav_menus'   => false,
+				'show_in_rest'        => false,
+				'has_archive'         => false,
+				'rewrite'             => false,
+				'query_var'           => false,
+				'can_export'          => true,
+				'supports'            => array( 'title' ),
+			)
+		);
+	}
+
+	private function all_case_posts() {
+		return get_posts(
+			array(
+				'post_type'        => self::CPT_CASE,
+				'post_status'      => 'publish',
+				'numberposts'      => 500,
+				'orderby'          => 'date',
+				'order'            => 'ASC',
+				'no_found_rows'    => true,
+				'suppress_filters' => true,
+			)
+		);
+	}
+
+	private function get_case_post( $id ) {
+		$post = get_post( $id );
+		if ( $post && self::CPT_CASE === $post->post_type && 'publish' === $post->post_status ) {
+			return $post;
+		}
+		return null;
+	}
+
+	private function load_case( $post ) {
+		$raw  = get_post_meta( $post->ID, self::META_CASE, true );
+		$data = is_string( $raw ) ? json_decode( $raw, true ) : null;
+		$data = $this->clean_case( is_array( $data ) ? $data : array(), null );
+		$data['id'] = (int) $post->ID;
+		return $data;
+	}
+
+	private function save_case_meta( $post_id, array $data ) {
+		unset( $data['id'], $data['derived'], $data['dead_end'] );
+		$json = wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		update_post_meta( $post_id, self::META_CASE, wp_slash( $json ) );
+	}
+
+	private function case_dead_end( array $c ) {
+		if ( ! empty( $c['closed'] ) ) {
+			return false;
+		}
+		return '' === trim( (string) ( $c['next_who'] ?? '' ) ) && '' === trim( (string) ( $c['next_what'] ?? '' ) );
+	}
+
+	private function case_view( array $c, $can ) {
+		$c['derived']  = self::derive( $c, current_time( 'Y-m-d' ) );
+		$c['dead_end'] = $this->case_dead_end( $c );
+		if ( ! $can ) {
+			unset( $c['rev'], $c['private_notes'] );
+		}
+		return $c;
+	}
+
+	public function rest_cases_list() {
+		$can = $this->can_edit();
+		$out = array();
+		foreach ( $this->all_case_posts() as $post ) {
+			$c = $this->load_case( $post );
+			if ( ! $can && empty( $c['public'] ) ) {
+				continue;
+			}
+			$out[] = $this->case_view( $c, $can );
+		}
+		return $this->respond(
+			array(
+				'can_edit' => $can,
+				'cases'    => $out,
+			)
+		);
+	}
+
+	public function rest_cases_export() {
+		$out = array();
+		foreach ( $this->all_case_posts() as $post ) {
+			$c = $this->load_case( $post );
+			unset( $c['id'], $c['rev'] );
+			$out[] = $c;
+		}
+		return $this->respond(
+			array(
+				'exported_at' => gmdate( 'c' ),
+				'site'        => home_url(),
+				'cases'       => $out,
+			)
+		);
+	}
+
+	public function rest_case_create( WP_REST_Request $req ) {
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON.', array( 'status' => 400 ) );
+		}
+		$data = $this->clean_case( $body, null );
+		if ( '' === $data['subject'] ) {
+			return new WP_Error( 'od_need_subject', 'A subject is required.', array( 'status' => 400 ) );
+		}
+		if ( ! empty( $data['closed'] ) && '' === $data['outcome'] ) {
+			return new WP_Error( 'od_need_outcome', 'A case cannot be closed without an outcome. No dead ends.', array( 'status' => 400 ) );
+		}
+		$data['rev'] = 1;
+		$id = wp_insert_post(
+			wp_slash(
+				array(
+					'post_type'    => self::CPT_CASE,
+					'post_status'  => 'publish',
+					'post_title'   => $data['subject'],
+					'post_content' => '',
+				)
+			),
+			true
+		);
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		$this->save_case_meta( $id, $data );
+		return $this->respond( $this->case_view( $this->load_case( get_post( $id ) ), true ), 201 );
+	}
+
+	public function rest_case_update( WP_REST_Request $req ) {
+		$post = $this->get_case_post( (int) $req['id'] );
+		if ( ! $post ) {
+			return new WP_Error( 'od_not_found', 'No such case.', array( 'status' => 404 ) );
+		}
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON.', array( 'status' => 400 ) );
+		}
+		$prev = $this->load_case( $post );
+		if ( (int) ( $body['rev'] ?? -1 ) !== (int) $prev['rev'] ) {
+			return $this->respond(
+				array(
+					'code'    => 'od_conflict',
+					'message' => 'This case was changed somewhere else. Reloaded the latest version.',
+					'case'    => $this->case_view( $prev, true ),
+				),
+				409
+			);
+		}
+		$data = $this->clean_case( $body, $prev );
+		if ( '' === $data['subject'] ) {
+			return new WP_Error( 'od_need_subject', 'A subject is required.', array( 'status' => 400 ) );
+		}
+		if ( ! empty( $data['closed'] ) && '' === $data['outcome'] ) {
+			return new WP_Error( 'od_need_outcome', 'A case cannot be closed without an outcome. No dead ends.', array( 'status' => 400 ) );
+		}
+		$data['rev'] = (int) $prev['rev'] + 1;
+		wp_update_post(
+			wp_slash(
+				array(
+					'ID'         => $post->ID,
+					'post_title' => $data['subject'],
+				)
+			)
+		);
+		$this->save_case_meta( $post->ID, $data );
+		return $this->respond( $this->case_view( $this->load_case( get_post( $post->ID ) ), true ) );
+	}
+
+	public function rest_case_delete( WP_REST_Request $req ) {
+		$post = $this->get_case_post( (int) $req['id'] );
+		if ( ! $post ) {
+			return new WP_Error( 'od_not_found', 'No such case.', array( 'status' => 404 ) );
+		}
+		wp_trash_post( $post->ID );
+		return $this->respond( array( 'deleted' => true, 'id' => $post->ID ) );
+	}
+
+	public function rest_cases_import( WP_REST_Request $req ) {
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) || ! isset( $body['cases'] ) || ! is_array( $body['cases'] ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON like {"cases":[...]}.', array( 'status' => 400 ) );
+		}
+		$cases = $this->clean_cases( $body['cases'] );
+		foreach ( $cases as $c ) {
+			if ( ! empty( $c['closed'] ) && '' === $c['outcome'] ) {
+				return new WP_Error( 'od_need_outcome', 'A case cannot be closed without an outcome. No dead ends.', array( 'status' => 400 ) );
+			}
+		}
+		foreach ( $this->all_case_posts() as $post ) {
+			wp_trash_post( $post->ID ); // recoverable for 30 days; export first if it matters.
+		}
+		foreach ( $cases as $c ) {
+			$c['rev'] = 1;
+			$id = wp_insert_post(
+				wp_slash(
+					array(
+						'post_type'    => self::CPT_CASE,
+						'post_status'  => 'publish',
+						'post_title'   => $c['subject'],
+						'post_content' => '',
+					)
+				),
+				true
+			);
+			if ( ! is_wp_error( $id ) ) {
+				$this->save_case_meta( $id, $c );
+			}
+		}
+		return $this->respond( array( 'synced' => true, 'count' => count( $cases ) ) );
+	}
+
+	/**
+	 * Clean one case. Every field is rebuilt from known types. Events
+	 * keep the thread event shape so the shared derive() clock works;
+	 * looped-in parties and events keep stable ids across saves.
+	 */
+	private function clean_case( array $in, $prev ) {
+		$cat = $in['category'] ?? 'aid';
+		$ch  = $in['channel'] ?? 'email';
+		$out = array(
+			'subject'          => $this->s( $in['subject'] ?? '', 240 ),
+			'category'         => in_array( $cat, self::CASE_CATS, true ) ? $cat : 'aid',
+			'organization'     => $this->s( $in['organization'] ?? '', 160 ),
+			'channel'          => in_array( $ch, self::CHANNELS, true ) ? $ch : 'email',
+			'responsible_name' => $this->s( $in['responsible_name'] ?? '', 160 ),
+			'responsible_role' => $this->s( $in['responsible_role'] ?? '', 240 ),
+			'responsible_org'  => $this->s( $in['responsible_org'] ?? '', 160 ),
+			'they_said'        => $this->t( $in['they_said'] ?? '', 8000 ),
+			'they_did'         => $this->t( $in['they_did'] ?? '', 8000 ),
+			'conflict'         => $this->t( $in['conflict'] ?? '', 8000 ),
+			'next_who'         => $this->s( $in['next_who'] ?? '', 240 ),
+			'next_what'        => $this->t( $in['next_what'] ?? '', 2000 ),
+			'next_by'          => $this->d( $in['next_by'] ?? '' ),
+			'window_days'      => max( 1, min( 60, (int) ( $in['window_days'] ?? 7 ) ) ),
+			'business_days'    => ( $in['business_days'] ?? true ) !== false,
+			'expected_override' => $this->d( $in['expected_override'] ?? '' ),
+			'public'           => ! empty( $in['public'] ),
+			'closed'           => ! empty( $in['closed'] ),
+			'closed_on'        => $this->d( $in['closed_on'] ?? '' ),
+			'outcome'          => $this->t( $in['outcome'] ?? '', 8000 ),
+			'private_notes'    => $this->t( $in['private_notes'] ?? '', 8000 ),
+			'loop_ins'         => array(),
+			'events'           => array(),
+			'asks'             => array(), // derive() reads this; cases track asks in next_what instead.
+			'rev'              => (int) ( $in['rev'] ?? 0 ),
+		);
+		$seen = array();
+		foreach ( array_slice( is_array( $in['loop_ins'] ?? null ) ? $in['loop_ins'] : array(), 0, 50 ) as $l ) {
+			if ( ! is_array( $l ) ) {
+				continue;
+			}
+			$party = $this->s( $l['party'] ?? '', 200 );
+			if ( '' === $party ) {
+				continue;
+			}
+			$id = $this->make_id( $l['id'] ?? '' );
+			while ( isset( $seen[ $id ] ) ) {
+				$id = $this->make_id( '' );
+			}
+			$seen[ $id ]     = true;
+			$st              = $l['status'] ?? 'awaiting';
+			$out['loop_ins'][] = array(
+				'id'           => $id,
+				'party'        => $party,
+				'note'         => $this->t( $l['note'] ?? '', 2000 ),
+				'contacted_on' => $this->d( $l['contacted_on'] ?? '' ),
+				'status'       => in_array( $st, self::LOOP_STATES, true ) ? $st : 'awaiting',
+				'reply'        => $this->t( $l['reply'] ?? '', 4000 ),
+			);
+		}
+		$seen = array();
+		foreach ( array_slice( is_array( $in['events'] ?? null ) ? $in['events'] : array(), 0, 300 ) as $e ) {
+			if ( ! is_array( $e ) ) {
+				continue;
+			}
+			$text = $this->t( $e['text'] ?? '', 4000 );
+			$date = $this->d( $e['date'] ?? '' );
+			if ( '' === $text && '' === $date ) {
+				continue;
+			}
+			$id = $this->make_id( $e['id'] ?? '' );
+			while ( isset( $seen[ $id ] ) ) {
+				$id = $this->make_id( '' );
+			}
+			$seen[ $id ]     = true;
+			$type            = $e['type'] ?? 'note';
+			$out['events'][] = array(
+				'id'          => $id,
+				'date'        => $date,
+				'type'        => in_array( $type, self::EVENTS, true ) ? $type : 'note',
+				'text'        => $text,
+				'voided'      => ! empty( $e['voided'] ),
+				'void_reason' => $this->s( $e['void_reason'] ?? '', 300 ),
+			);
+		}
+		return $out;
+	}
+
+	private function clean_cases( array $in ) {
+		$out = array();
+		foreach ( array_slice( $in, 0, 200 ) as $c ) {
+			if ( ! is_array( $c ) ) {
+				continue;
+			}
+			$cl = $this->clean_case( $c, null );
+			if ( '' === $cl['subject'] ) {
+				continue;
+			}
+			unset( $cl['rev'], $cl['asks'] );
+			foreach ( $cl['loop_ins'] as &$l ) {
+				unset( $l['id'] );
+			}
+			unset( $l );
+			foreach ( $cl['events'] as &$e ) {
+				unset( $e['id'] );
+			}
+			unset( $e );
+			$out[] = $cl;
+		}
+		return $out;
+	}
+
+	/** @var bool Whether the gaza config block has been printed already. */
+	private $gz_localized = false;
+
+	public function gaza_shortcode( $atts ) {
+		$a = shortcode_atts(
+			array(
+				'title' => 'Gaza Aid & Accountability Desk',
+				'intro' => '',
+			),
+			$atts,
+			'gaza_desk'
+		);
+
+		$can = $this->can_edit();
+
+		if ( ! wp_script_is( 'outreach-desk', 'registered' ) ) {
+			$this->register_assets();
+		}
+		wp_enqueue_style( 'outreach-desk' );
+		wp_enqueue_script( 'outreach-desk-gaza' );
+		if ( ! $this->gz_localized ) {
+			$this->gz_localized = true;
+			wp_localize_script(
+				'outreach-desk-gaza',
+				'GAZA_DESK',
+				array(
+					'rest'  => esc_url_raw( rest_url( self::NS . '/' ) ),
+					'nonce' => $can ? wp_create_nonce( 'wp_rest' ) : '',
+					'ajax'  => $can ? esc_url_raw( admin_url( 'admin-ajax.php' ) ) : '',
+				)
+			);
+		}
+
+		if ( $can && ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+
+		return sprintf(
+			'<div class="odesk gdesk" data-title="%s" data-intro="%s"></div><noscript><p>The Gaza Aid &amp; Accountability Desk needs JavaScript turned on.</p></noscript>',
+			esc_attr( $a['title'] ),
+			esc_attr( $a['intro'] )
+		);
+	}
+
 }
 
 register_deactivation_hook( __FILE__, array( 'Outreach_Desk', 'on_deactivate' ) );
