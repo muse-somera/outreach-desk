@@ -165,3 +165,95 @@
 .odesk .od-pick li { padding: .35rem 0; border-bottom: 1px solid var(--od-faint); }
 .odesk .od-pick li:last-child { border-bottom: 0; }
 .odesk .od-pick { margin-bottom: .35rem; }
+
+/* Legislative Overturn Desk mirror (server-rendered, read-only) */
+.otdesk .ot-mirror-note { margin: 0 0 1.25rem; color: var(--od-muted); max-width: 70ch; }
+.otdesk .ot-stage { margin: 0 0 1.75rem; }
+.otdesk .ot-stage-title { font-family: var(--od-serif); font-size: 1.2rem; margin: 0 0 .6rem; padding-bottom: .3rem; border-bottom: 2px solid var(--od-ink); }
+.otdesk .ot-stage-count { display: inline-block; min-width: 1.5em; text-align: center; padding: 0 .3em; background: var(--od-wash); border: 1px solid var(--od-rule); font-size: .8rem; vertical-align: middle; }
+.otdesk .ot-stage-empty, .otdesk .ot-empty { color: var(--od-muted); }
+.otdesk .ot-card { background: #fff; border: 1px solid var(--od-rule); padding: 1rem 1.1rem; margin: 0 0 .8rem; }
+.otdesk .ot-card-title { font-family: var(--od-serif); font-size: 1.1rem; margin: 0 0 .45rem; }
+.otdesk .ot-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .6rem; }
+.otdesk .ot-chip { padding: .1rem .5rem; background: var(--od-wash); border: 1px solid var(--od-rule); font-size: .8rem; }
+.otdesk .ot-chip-verified { background: var(--od-pine-bg); border-color: var(--od-pine); color: var(--od-pine); }
+.otdesk .ot-chip-unverified { background: var(--od-amber-bg); border-color: var(--od-amber); color: var(--od-amber); }
+.otdesk .ot-summary { margin: 0 0 .6rem; }
+.otdesk .ot-findings { display: flex; flex-direction: column; gap: .45rem; }
+.otdesk details.ot-finding, .otdesk details.ot-notes { border: 1px solid var(--od-rule); background: var(--od-paper); padding: .5rem .7rem; }
+.otdesk details.ot-finding summary, .otdesk details.ot-notes summary { cursor: pointer; }
+.otdesk .ot-ftype { display: inline-block; padding: 0 .45rem; margin-right: .35rem; background: var(--od-blue-bg); color: var(--od-blue); border: 1px solid var(--od-blue); font-size: .78rem; }
+.otdesk .ot-finding-body { margin-top: .5rem; }
+.otdesk .ot-finding-body p { margin: 0 0 .5rem; }
+.otdesk .ot-notes { margin-top: .6rem; }
+.otdesk .ot-source { margin: .6rem 0 0; }
+.otdesk .ot-credit { margin: 1.5rem 0 0; padding-top: .75rem; border-top: 1px solid var(--od-rule); color: var(--od-muted); font-size: .85rem; }
+.otdesk .ot-sync-panel { margin-bottom: 1rem; padding: .75rem; background: #fff; border: 1px solid var(--od-rule); }
+.otdesk .ot-sync-label { display: block; margin-bottom: .4rem; font-weight: 600; }
+.otdesk .ot-sync-text { width: 100%; margin-bottom: .6rem; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .82rem; }
+.otdesk .ot-sync-msg { color: var(--od-muted); }
+.otdesk .ot-sync-warn { margin: .6rem 0 0; color: var(--od-muted); font-size: .85rem; }
+
+/* Overturn Desk editor (admin only; visitors never receive these controls) */
+.otdesk .ot-msg { padding: .5rem .75rem; background: var(--od-pine-bg); border: 1px solid var(--od-pine); color: var(--od-pine); }
+.otdesk .ot-actions { margin: .7rem 0 0; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.otdesk .ot-confirm { margin: .6rem 0 0; padding: .5rem .7rem; background: var(--od-red-bg); border: 1px solid var(--od-red); }
+.otdesk .ot-editor { background: #fff; border: 1px solid var(--od-ink); padding: 1rem 1.1rem; margin: 0 0 1rem; }
+.otdesk .ot-editor h4 { font-family: var(--od-serif); margin: 0 0 .7rem; }
+.otdesk .ot-field { display: block; margin: 0 0 .6rem; }
+.otdesk .ot-field > span { display: block; font-size: .85rem; color: var(--od-muted); margin-bottom: .2rem; }
+.otdesk .ot-field input[type="text"], .otdesk .ot-field input[type="url"],
+.otdesk .ot-field select, .otdesk .ot-field textarea { width: 100%; padding: .4rem .5rem; border: 1px solid var(--od-faint); background: #fff; }
+.otdesk .ot-check { display: block; margin: 0 0 .6rem; }
+.otdesk .ot-fedit { margin-top: .8rem; border-top: 1px solid var(--od-rule); padding-top: .6rem; }
+.otdesk .ot-fedit h5 { margin: 0 0 .5rem; font-size: .95rem; }
+.otdesk .ot-frow { border: 1px solid var(--od-rule); background: var(--od-paper); padding: .6rem .7rem; margin: 0 0 .6rem; }
+
+/* Gaza Aid & Accountability Desk (v1.6.0) */
+.gdesk .gz-filters { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 1rem; }
+.gdesk .gz-filter { padding: .35rem .7rem; border: 1px solid var(--od-faint); background: #fff; color: var(--od-ink); cursor: pointer; }
+.gdesk .gz-filter-on { background: var(--od-ink); color: var(--od-paper); border-color: var(--od-ink); }
+.gdesk .gz-responsible { margin: .2rem 0 .4rem; }
+.gdesk .gz-clock { margin: .1rem 0 .5rem; color: var(--od-muted); }
+.gdesk .gz-block { border-top: 1px solid var(--od-rule); padding: .5rem 0 .2rem; margin-top: .5rem; }
+.gdesk .gz-block h5 { margin: 0 0 .25rem; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; color: var(--od-muted); }
+.gdesk .gz-block p { margin: 0 0 .4rem; }
+.gdesk .gz-block-conflict { background: var(--od-red-bg); padding: .5rem .6rem .2rem; }
+.gdesk .gz-block-outcome { background: var(--od-pine-bg); padding: .5rem .6rem .2rem; }
+.gdesk .gz-next { margin: .7rem 0 0; padding: .5rem .7rem; background: var(--od-pine-bg); border: 1px solid var(--od-pine); }
+.gdesk .gz-next-dead { background: var(--od-red-bg); border-color: var(--od-red); color: var(--od-red); }
+.gdesk .gz-chip-deadend { background: var(--od-red); color: #fff; border-color: var(--od-red); }
+.gdesk .gz-chip-overdue { background: var(--od-red-bg); border-color: var(--od-red); color: var(--od-red); }
+.gdesk .gz-chip-awaiting { background: var(--od-gold-bg); border-color: var(--od-gold); }
+.gdesk .gz-loops { margin-top: .7rem; border-top: 1px solid var(--od-rule); padding-top: .5rem; }
+.gdesk .gz-loops h5 { margin: 0 0 .3rem; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; color: var(--od-muted); }
+.gdesk .gz-loop { margin: 0 0 .45rem; }
+.gdesk .gz-loop-date { color: var(--od-muted); }
+.gdesk .gz-voided { text-decoration: line-through; color: var(--od-muted); }
+
+/* Overturn Desk methods (v1.7.0) */
+.otdesk .ot-brief { background: #fff; border: 1px solid var(--od-ink); padding: .8rem 1rem; margin: 0 0 1rem; }
+.otdesk .ot-brief-title { font-family: var(--od-serif); margin: 0 0 .4rem; }
+.otdesk .ot-brief p { margin: 0 0 .4rem; }
+.otdesk .ot-chip-method { background: var(--od-gold-bg); border-color: var(--od-gold); }
+.otdesk .gz-expect { margin: .3rem 0; }
+.otdesk .gz-fallback { margin: .3rem 0; padding: .45rem .6rem; background: var(--od-paper); border: 1px dashed var(--od-faint); }
+
+/* v1.7.0 audit fixes (Wren SF-1/SF-2): overturn reuses the gz- filter and
+   block classes under .otdesk; the briefs panel gets the editor's box. */
+.otdesk .gz-filters { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 1rem; }
+.otdesk .gz-filter { padding: .35rem .7rem; border: 1px solid var(--od-faint); background: #fff; color: var(--od-ink); cursor: pointer; }
+.otdesk .gz-filter-on { background: var(--od-ink); color: var(--od-paper); border-color: var(--od-ink); }
+.otdesk .gz-block { border-top: 1px solid var(--od-rule); padding: .5rem 0 .2rem; margin-top: .5rem; }
+.otdesk .gz-block h5 { margin: 0 0 .25rem; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; color: var(--od-muted); }
+.otdesk .gz-block p { margin: 0 0 .4rem; }
+.otdesk .ot-briefs { background: #fff; border: 1px solid var(--od-ink); padding: 1rem 1.1rem; margin: 0 0 1rem; }
+.otdesk .ot-briefs h4 { font-family: var(--od-serif); margin: 0 0 .7rem; }
+
+/* Second verification (v1.8.0) — all scoped to .otdesk. */
+.otdesk .ot-chip-second { background: var(--od-blue-bg); border-color: var(--od-blue); color: var(--od-blue); }
+.otdesk .ot-chip-concern { background: var(--od-red-bg); border-color: var(--od-red); color: var(--od-red); }
+.otdesk .ot-verif { margin: 0 0 .45rem; }
+.otdesk .ot-verif-voided { text-decoration: line-through; color: var(--od-muted); }
+.otdesk .ot-vrow { border-top: 1px dashed var(--od-faint); padding: .5rem 0 .2rem; margin-top: .5rem; }
+.otdesk .ot-vstatic { margin: 0 0 .3rem; }
