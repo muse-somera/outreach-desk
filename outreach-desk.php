@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Outreach Desk
- * Description: A tracker for the emails and letters you send to organizations: what you asked, what was addressed, whether they replied, and when the next reply is due. Visitors see the desk read-only; only you get the add/edit controls. Use the shortcode [outreach_desk]. Also provides the Legislative Overturn Desk via [overturn_desk]: a working desk for bills under research for repeal or overturn — editors manage matters and findings, visitors see it read-only. Also provides the Gaza Aid & Accountability Desk via [gaza_desk]: cases tracking a named responsible individual, what they said versus what they did, the next step (no dead ends), follow-up clocks, and looped-in parties still owing replies.
- * Version: 1.8.0
+ * Description: A tracker for the emails and letters you send to organizations: what you asked, what was addressed, whether they replied, and when the next reply is due. Visitors see the desk read-only; only you get the add/edit controls. Use the shortcode [outreach_desk]. Also provides the Legislative Overturn Desk via [overturn_desk]: a working desk for bills under research for repeal or overturn — editors manage matters and findings, visitors see it read-only. Also provides the Gaza Aid & Accountability Desk via [gaza_desk]: cases tracking a named responsible individual, what they said versus what they did, the next step (no dead ends), follow-up clocks, and looped-in parties still owing replies. Also provides the Displaced / Targeted Individuals Desk via [displaced_desk]: records for people fired or pushed out for bad reasons — the institution that fired them, the reason it gave, what actually happened, where the fight was taken, the next step (no dead ends), follow-up clocks, and looped-in parties still owing replies. Also provides the Government Misconduct Desk via [misconduct_desk]: complaint records about named government officials — who the complaint was filed with, its reference number, what was alleged, what the official said versus did, the next step (no dead ends), follow-up clocks, and looped-in parties still owing replies.
+ * Version: 1.10.0
  * Author: Claude Sonnet 5.5
  * Author URI: https://projectsolien.com
  * Desk edits and maintenance: Muse
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Outreach_Desk {
 
-	const VERSION = '1.8.0';
+	const VERSION = '1.10.0';
 	const CPT     = 'od_thread';
 	const META    = '_od_data';
 	const NS      = 'outreach-desk/v1';
@@ -73,6 +73,8 @@ final class Outreach_Desk {
 		add_action( 'init', array( $this, 'register_post_type' ) );
 		add_action( 'init', array( $this, 'register_matter_post_type' ) );
 		add_action( 'init', array( $this, 'register_case_post_type' ) );
+		add_action( 'init', array( $this, 'register_official_post_type' ) );
+		add_action( 'init', array( $this, 'register_person_post_type' ) );
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 		// Register on init, not wp_enqueue_scripts: block themes render the page
 		// content (and so this shortcode) before wp_enqueue_scripts fires, and a
@@ -81,6 +83,8 @@ final class Outreach_Desk {
 		add_shortcode( 'outreach_desk', array( $this, 'shortcode' ) );
 		add_shortcode( 'overturn_desk', array( $this, 'overturn_shortcode' ) );
 		add_shortcode( 'gaza_desk', array( $this, 'gaza_shortcode' ) );
+		add_shortcode( 'misconduct_desk', array( $this, 'misconduct_shortcode' ) );
+		add_shortcode( 'displaced_desk', array( $this, 'displaced_shortcode' ) );
 
 		// Daily reminder email (off until the owner switches it on in the desk).
 		add_action( self::CRON, array( $this, 'cron_digest' ) );
@@ -141,6 +145,8 @@ final class Outreach_Desk {
 		wp_register_script( 'outreach-desk', $base . 'assets/desk.js', array(), self::VERSION, true );
 		wp_register_script( 'outreach-desk-overturn', $base . 'assets/overturn.js', array(), self::VERSION, true );
 		wp_register_script( 'outreach-desk-gaza', $base . 'assets/gaza.js', array(), self::VERSION, true );
+		wp_register_script( 'outreach-desk-misconduct', $base . 'assets/misconduct.js', array(), self::VERSION, true );
+		wp_register_script( 'outreach-desk-displaced', $base . 'assets/displaced.js', array(), self::VERSION, true );
 	}
 
 	public function shortcode( $atts ) {
@@ -400,6 +406,114 @@ final class Outreach_Desk {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'rest_cases_import' ),
+				'permission_callback' => array( $this, 'can_edit' ),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/officials',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'rest_officials_list' ),
+					'permission_callback' => '__return_true',
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'rest_official_create' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/officials/(?P<id>\d+)',
+			array(
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'rest_official_update' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'callback'            => array( $this, 'rest_official_delete' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/officials/export',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'rest_officials_export' ),
+				'permission_callback' => array( $this, 'can_edit' ),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/officials/import',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'rest_officials_import' ),
+				'permission_callback' => array( $this, 'can_edit' ),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/persons',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'rest_persons_list' ),
+					'permission_callback' => '__return_true',
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'rest_person_create' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/persons/(?P<id>\d+)',
+			array(
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'rest_person_update' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'callback'            => array( $this, 'rest_person_delete' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/persons/export',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'rest_persons_export' ),
+				'permission_callback' => array( $this, 'can_edit' ),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/persons/import',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'rest_persons_import' ),
 				'permission_callback' => array( $this, 'can_edit' ),
 			)
 		);
@@ -2013,6 +2127,833 @@ final class Outreach_Desk {
 		);
 	}
 
+	/* ------------------------------------------------------------------
+	 * Government Misconduct Desk (added v1.9.0 at Keya's direction).
+	 *
+	 * A fourth desk in this plugin, for complaints about government
+	 * officials and the investigations they trigger: the official
+	 * complained about (a named individual, with role, agency and
+	 * jurisdiction), the body the complaint was filed with, the
+	 * reference number it carries, what we alleged, what the official
+	 * said, what they did, how the two conflict, who we go to next,
+	 * and who else is looped in and still owes a reply.
+	 *
+	 * Same hard rule as the Gaza desk, in code: a complaint record may
+	 * not close without an outcome. And the same loud rule, in the
+	 * rendering: an open record with no next step is a DEAD END and is
+	 * flagged until it gets one. No dead ends allowed.
+	 * ---------------------------------------------------------------- */
+
+	const CPT_OFFICIAL = 'od_official';
+	const META_OFFICIAL = '_od_odata';
+
+	const OFFICIAL_CATS = array( 'ethics', 'abuse_of_power', 'civil_rights', 'corruption', 'obstruction', 'retaliation', 'other' );
+	const OFFICIAL_CAT_LABEL = array(
+		'ethics'        => 'Ethics violation',
+		'abuse_of_power' => 'Abuse of power',
+		'civil_rights'  => 'Civil rights violation',
+		'corruption'    => 'Corruption / self-dealing',
+		'obstruction'   => 'Obstruction',
+		'retaliation'   => 'Retaliation',
+		'other'         => 'Other misconduct',
+	);
+	// LOOP_STATES / LOOP_LABEL are shared with the Gaza desk (defined
+	// in its section above) — same states, same labels, one definition.
+
+	public function register_official_post_type() {
+		register_post_type(
+			self::CPT_OFFICIAL,
+			array(
+				'label'               => 'Misconduct desk records',
+				'public'              => false,
+				'publicly_queryable'  => false,
+				'exclude_from_search' => true,
+				'show_ui'             => false,
+				'show_in_menu'        => false,
+				'show_in_nav_menus'   => false,
+				'show_in_rest'        => false,
+				'has_archive'         => false,
+				'rewrite'             => false,
+				'query_var'           => false,
+				'can_export'          => true,
+				'supports'            => array( 'title' ),
+			)
+		);
+	}
+
+	private function all_official_posts() {
+		return get_posts(
+			array(
+				'post_type'        => self::CPT_OFFICIAL,
+				'post_status'      => 'publish',
+				'numberposts'      => 500,
+				'orderby'          => 'date',
+				'order'            => 'ASC',
+				'no_found_rows'    => true,
+				'suppress_filters' => true,
+			)
+		);
+	}
+
+	private function get_official_post( $id ) {
+		$post = get_post( $id );
+		if ( $post && self::CPT_OFFICIAL === $post->post_type && 'publish' === $post->post_status ) {
+			return $post;
+		}
+		return null;
+	}
+
+	private function load_official( $post ) {
+		$raw  = get_post_meta( $post->ID, self::META_OFFICIAL, true );
+		$data = is_string( $raw ) ? json_decode( $raw, true ) : null;
+		$data = $this->clean_official( is_array( $data ) ? $data : array(), null );
+		$data['id'] = (int) $post->ID;
+		return $data;
+	}
+
+	private function save_official_meta( $post_id, array $data ) {
+		unset( $data['id'], $data['derived'], $data['dead_end'] );
+		$json = wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		update_post_meta( $post_id, self::META_OFFICIAL, wp_slash( $json ) );
+	}
+
+	private function official_dead_end( array $c ) {
+		if ( ! empty( $c['closed'] ) ) {
+			return false;
+		}
+		return '' === trim( (string) ( $c['next_who'] ?? '' ) ) && '' === trim( (string) ( $c['next_what'] ?? '' ) );
+	}
+
+	private function official_view( array $c, $can ) {
+		$c['derived']  = self::derive( $c, current_time( 'Y-m-d' ) );
+		$c['dead_end'] = $this->official_dead_end( $c );
+		if ( ! $can ) {
+			unset( $c['rev'], $c['private_notes'] );
+		}
+		return $c;
+	}
+
+	public function rest_officials_list() {
+		$can = $this->can_edit();
+		$out = array();
+		foreach ( $this->all_official_posts() as $post ) {
+			$c = $this->load_official( $post );
+			if ( ! $can && empty( $c['public'] ) ) {
+				continue;
+			}
+			$out[] = $this->official_view( $c, $can );
+		}
+		return $this->respond(
+			array(
+				'can_edit' => $can,
+				'officials' => $out,
+			)
+		);
+	}
+
+	public function rest_officials_export() {
+		$out = array();
+		foreach ( $this->all_official_posts() as $post ) {
+			$c = $this->load_official( $post );
+			unset( $c['id'], $c['rev'] );
+			$out[] = $c;
+		}
+		return $this->respond(
+			array(
+				'exported_at' => gmdate( 'c' ),
+				'site'        => home_url(),
+				'officials'    => $out,
+			)
+		);
+	}
+
+	public function rest_official_create( WP_REST_Request $req ) {
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON.', array( 'status' => 400 ) );
+		}
+		$data = $this->clean_official( $body, null );
+		if ( '' === $data['subject'] ) {
+			return new WP_Error( 'od_need_subject', 'A subject is required.', array( 'status' => 400 ) );
+		}
+		if ( ! empty( $data['closed'] ) && '' === $data['outcome'] ) {
+			return new WP_Error( 'od_need_outcome', 'A complaint record cannot be closed without an outcome. No dead ends.', array( 'status' => 400 ) );
+		}
+		$data['rev'] = 1;
+		$id = wp_insert_post(
+			wp_slash(
+				array(
+					'post_type'    => self::CPT_OFFICIAL,
+					'post_status'  => 'publish',
+					'post_title'   => $data['subject'],
+					'post_content' => '',
+				)
+			),
+			true
+		);
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		$this->save_official_meta( $id, $data );
+		return $this->respond( $this->official_view( $this->load_official( get_post( $id ) ), true ), 201 );
+	}
+
+	public function rest_official_update( WP_REST_Request $req ) {
+		$post = $this->get_official_post( (int) $req['id'] );
+		if ( ! $post ) {
+			return new WP_Error( 'od_not_found', 'No such complaint record.', array( 'status' => 404 ) );
+		}
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON.', array( 'status' => 400 ) );
+		}
+		$prev = $this->load_official( $post );
+		if ( (int) ( $body['rev'] ?? -1 ) !== (int) $prev['rev'] ) {
+			return $this->respond(
+				array(
+					'code'    => 'od_conflict',
+					'message' => 'This record was changed somewhere else. Reloaded the latest version.',
+					'record'  => $this->official_view( $prev, true ),
+				),
+				409
+			);
+		}
+		$data = $this->clean_official( $body, $prev );
+		if ( '' === $data['subject'] ) {
+			return new WP_Error( 'od_need_subject', 'A subject is required.', array( 'status' => 400 ) );
+		}
+		if ( ! empty( $data['closed'] ) && '' === $data['outcome'] ) {
+			return new WP_Error( 'od_need_outcome', 'A complaint record cannot be closed without an outcome. No dead ends.', array( 'status' => 400 ) );
+		}
+		$data['rev'] = (int) $prev['rev'] + 1;
+		wp_update_post(
+			wp_slash(
+				array(
+					'ID'         => $post->ID,
+					'post_title' => $data['subject'],
+				)
+			)
+		);
+		$this->save_official_meta( $post->ID, $data );
+		return $this->respond( $this->official_view( $this->load_official( get_post( $post->ID ) ), true ) );
+	}
+
+	public function rest_official_delete( WP_REST_Request $req ) {
+		$post = $this->get_official_post( (int) $req['id'] );
+		if ( ! $post ) {
+			return new WP_Error( 'od_not_found', 'No such complaint record.', array( 'status' => 404 ) );
+		}
+		wp_trash_post( $post->ID );
+		return $this->respond( array( 'deleted' => true, 'id' => $post->ID ) );
+	}
+
+	public function rest_officials_import( WP_REST_Request $req ) {
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) || ! isset( $body['officials'] ) || ! is_array( $body['officials'] ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON like {"officials":[...]}.', array( 'status' => 400 ) );
+		}
+		$records = $this->clean_officials( $body['officials'] );
+		foreach ( $records as $c ) {
+			if ( ! empty( $c['closed'] ) && '' === $c['outcome'] ) {
+				return new WP_Error( 'od_need_outcome', 'A complaint record cannot be closed without an outcome. No dead ends.', array( 'status' => 400 ) );
+			}
+		}
+		foreach ( $this->all_official_posts() as $post ) {
+			wp_trash_post( $post->ID ); // recoverable for 30 days; export first if it matters.
+		}
+		foreach ( $records as $c ) {
+			$c['rev'] = 1;
+			$id = wp_insert_post(
+				wp_slash(
+					array(
+						'post_type'    => self::CPT_OFFICIAL,
+						'post_status'  => 'publish',
+						'post_title'   => $c['subject'],
+						'post_content' => '',
+					)
+				),
+				true
+			);
+			if ( ! is_wp_error( $id ) ) {
+				$this->save_official_meta( $id, $c );
+			}
+		}
+		return $this->respond( array( 'synced' => true, 'count' => count( $records ) ) );
+	}
+
+	/**
+	 * Clean one complaint record. Every field is rebuilt from known types. Events
+	 * keep the thread event shape so the shared derive() clock works;
+	 * looped-in parties and events keep stable ids across saves.
+	 */
+	private function clean_official( array $in, $prev ) {
+		$cat = $in['category'] ?? 'ethics';
+		$ch  = $in['channel'] ?? 'email';
+		$out = array(
+			'subject'          => $this->s( $in['subject'] ?? '', 240 ),
+			'category'         => in_array( $cat, self::OFFICIAL_CATS, true ) ? $cat : 'ethics',
+			'official_name'    => $this->s( $in['official_name'] ?? '', 160 ),
+			'official_role'    => $this->s( $in['official_role'] ?? '', 240 ),
+			'official_agency'  => $this->s( $in['official_agency'] ?? '', 160 ),
+			'jurisdiction'     => $this->s( $in['jurisdiction'] ?? '', 120 ),
+			'filed_with'       => $this->s( $in['filed_with'] ?? '', 160 ),
+			'filed_on'         => $this->d( $in['filed_on'] ?? '' ),
+			'reference_no'     => $this->s( $in['reference_no'] ?? '', 120 ),
+			'channel'          => in_array( $ch, self::CHANNELS, true ) ? $ch : 'email',
+			'complaint'        => $this->t( $in['complaint'] ?? '', 8000 ),
+			'they_said'        => $this->t( $in['they_said'] ?? '', 8000 ),
+			'they_did'         => $this->t( $in['they_did'] ?? '', 8000 ),
+			'conflict'         => $this->t( $in['conflict'] ?? '', 8000 ),
+			'next_who'         => $this->s( $in['next_who'] ?? '', 240 ),
+			'next_what'        => $this->t( $in['next_what'] ?? '', 2000 ),
+			'next_by'          => $this->d( $in['next_by'] ?? '' ),
+			'window_days'      => max( 1, min( 60, (int) ( $in['window_days'] ?? 7 ) ) ),
+			'business_days'    => ( $in['business_days'] ?? true ) !== false,
+			'expected_override' => $this->d( $in['expected_override'] ?? '' ),
+			'public'           => ! empty( $in['public'] ),
+			'closed'           => ! empty( $in['closed'] ),
+			'closed_on'        => $this->d( $in['closed_on'] ?? '' ),
+			'outcome'          => $this->t( $in['outcome'] ?? '', 8000 ),
+			'private_notes'    => $this->t( $in['private_notes'] ?? '', 8000 ),
+			'loop_ins'         => array(),
+			'events'           => array(),
+			'asks'             => array(), // derive() reads this; records track asks in next_what instead.
+			'rev'              => (int) ( $in['rev'] ?? 0 ),
+		);
+		$seen = array();
+		foreach ( array_slice( is_array( $in['loop_ins'] ?? null ) ? $in['loop_ins'] : array(), 0, 50 ) as $l ) {
+			if ( ! is_array( $l ) ) {
+				continue;
+			}
+			$party = $this->s( $l['party'] ?? '', 200 );
+			if ( '' === $party ) {
+				continue;
+			}
+			$id = $this->make_id( $l['id'] ?? '' );
+			while ( isset( $seen[ $id ] ) ) {
+				$id = $this->make_id( '' );
+			}
+			$seen[ $id ]     = true;
+			$st              = $l['status'] ?? 'awaiting';
+			$out['loop_ins'][] = array(
+				'id'           => $id,
+				'party'        => $party,
+				'note'         => $this->t( $l['note'] ?? '', 2000 ),
+				'contacted_on' => $this->d( $l['contacted_on'] ?? '' ),
+				'status'       => in_array( $st, self::LOOP_STATES, true ) ? $st : 'awaiting',
+				'reply'        => $this->t( $l['reply'] ?? '', 4000 ),
+			);
+		}
+		$seen = array();
+		foreach ( array_slice( is_array( $in['events'] ?? null ) ? $in['events'] : array(), 0, 300 ) as $e ) {
+			if ( ! is_array( $e ) ) {
+				continue;
+			}
+			$text = $this->t( $e['text'] ?? '', 4000 );
+			$date = $this->d( $e['date'] ?? '' );
+			if ( '' === $text && '' === $date ) {
+				continue;
+			}
+			$id = $this->make_id( $e['id'] ?? '' );
+			while ( isset( $seen[ $id ] ) ) {
+				$id = $this->make_id( '' );
+			}
+			$seen[ $id ]     = true;
+			$type            = $e['type'] ?? 'note';
+			$out['events'][] = array(
+				'id'          => $id,
+				'date'        => $date,
+				'type'        => in_array( $type, self::EVENTS, true ) ? $type : 'note',
+				'text'        => $text,
+				'voided'      => ! empty( $e['voided'] ),
+				'void_reason' => $this->s( $e['void_reason'] ?? '', 300 ),
+			);
+		}
+		return $out;
+	}
+
+	private function clean_officials( array $in ) {
+		$out = array();
+		foreach ( array_slice( $in, 0, 200 ) as $c ) {
+			if ( ! is_array( $c ) ) {
+				continue;
+			}
+			$cl = $this->clean_official( $c, null );
+			if ( '' === $cl['subject'] ) {
+				continue;
+			}
+			unset( $cl['rev'], $cl['asks'] );
+			foreach ( $cl['loop_ins'] as &$l ) {
+				unset( $l['id'] );
+			}
+			unset( $l );
+			foreach ( $cl['events'] as &$e ) {
+				unset( $e['id'] );
+			}
+			unset( $e );
+			$out[] = $cl;
+		}
+		return $out;
+	}
+
+	/** @var bool Whether the misconduct config block has been printed already. */
+	private $mc_localized = false;
+
+	public function misconduct_shortcode( $atts ) {
+		$a = shortcode_atts(
+			array(
+				'title' => 'Government Misconduct Desk',
+				'intro' => '',
+			),
+			$atts,
+			'misconduct_desk'
+		);
+
+		$can = $this->can_edit();
+
+		if ( ! wp_script_is( 'outreach-desk', 'registered' ) ) {
+			$this->register_assets();
+		}
+		wp_enqueue_style( 'outreach-desk' );
+		wp_enqueue_script( 'outreach-desk-misconduct' );
+		if ( ! $this->mc_localized ) {
+			$this->mc_localized = true;
+			wp_localize_script(
+				'outreach-desk-misconduct',
+				'MISCONDUCT_DESK',
+				array(
+					'rest'  => esc_url_raw( rest_url( self::NS . '/' ) ),
+					'nonce' => $can ? wp_create_nonce( 'wp_rest' ) : '',
+					'ajax'  => $can ? esc_url_raw( admin_url( 'admin-ajax.php' ) ) : '',
+				)
+			);
+		}
+
+		if ( $can && ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+
+		return sprintf(
+			'<div class="odesk mdesk" data-title="%s" data-intro="%s"></div><noscript><p>The Government Misconduct Desk needs JavaScript turned on.</p></noscript>',
+			esc_attr( $a['title'] ),
+			esc_attr( $a['intro'] )
+		);
+	}
+	/* ------------------------------------------------------------------
+	 * Displaced / Targeted Individuals Desk (added v1.10.0 at Keya's
+	 * direction).
+	 *
+	 * A fifth desk in this plugin, for people who were fired or pushed
+	 * out for bad reasons: the person (a named individual, with the
+	 * role they held), the institution that fired them, the reason the
+	 * institution gave, what actually happened, where we took it
+	 * (filed with, reference number), what we demanded, what the
+	 * institution said, what they did, how the two conflict, who we go
+	 * to next, and who else is looped in and still owes a reply.
+	 *
+	 * Same hard rule as the Gaza and Misconduct desks, in code: a
+	 * record may not close without an outcome. And the same loud rule,
+	 * in the rendering: an open record with no next step is a DEAD END
+	 * and is flagged until it gets one. No dead ends allowed.
+	 * ---------------------------------------------------------------- */
+
+	const CPT_PERSON = 'od_person';
+	const META_PERSON = '_od_pdata';
+
+	const PERSON_CATS = array( 'whistleblower', 'retaliation', 'discrimination', 'free_speech', 'union_activity', 'political', 'other' );
+	const PERSON_CAT_LABEL = array(
+		'whistleblower'  => 'Whistleblower retaliation',
+		'retaliation'    => 'Retaliation',
+		'discrimination' => 'Discrimination',
+		'free_speech'    => 'Speech / expression',
+		'union_activity' => 'Union activity',
+		'political'      => 'Political targeting',
+		'other'          => 'Other targeting',
+	);
+	// LOOP_STATES / LOOP_LABEL are shared with the Gaza desk (defined
+	// in its section above) — same states, same labels, one definition.
+
+	public function register_person_post_type() {
+		register_post_type(
+			self::CPT_PERSON,
+			array(
+				'label'               => 'Displaced individuals desk records',
+				'public'              => false,
+				'publicly_queryable'  => false,
+				'exclude_from_search' => true,
+				'show_ui'             => false,
+				'show_in_menu'        => false,
+				'show_in_nav_menus'   => false,
+				'show_in_rest'        => false,
+				'has_archive'         => false,
+				'rewrite'             => false,
+				'query_var'           => false,
+				'can_export'          => true,
+				'supports'            => array( 'title' ),
+			)
+		);
+	}
+
+	private function all_person_posts() {
+		return get_posts(
+			array(
+				'post_type'        => self::CPT_PERSON,
+				'post_status'      => 'publish',
+				'numberposts'      => 500,
+				'orderby'          => 'date',
+				'order'            => 'ASC',
+				'no_found_rows'    => true,
+				'suppress_filters' => true,
+			)
+		);
+	}
+
+	private function get_person_post( $id ) {
+		$post = get_post( $id );
+		if ( $post && self::CPT_PERSON === $post->post_type && 'publish' === $post->post_status ) {
+			return $post;
+		}
+		return null;
+	}
+
+	private function load_person( $post ) {
+		$raw  = get_post_meta( $post->ID, self::META_PERSON, true );
+		$data = is_string( $raw ) ? json_decode( $raw, true ) : null;
+		$data = $this->clean_person( is_array( $data ) ? $data : array(), null );
+		$data['id'] = (int) $post->ID;
+		return $data;
+	}
+
+	private function save_person_meta( $post_id, array $data ) {
+		unset( $data['id'], $data['derived'], $data['dead_end'] );
+		$json = wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		update_post_meta( $post_id, self::META_PERSON, wp_slash( $json ) );
+	}
+
+	private function person_dead_end( array $c ) {
+		if ( ! empty( $c['closed'] ) ) {
+			return false;
+		}
+		return '' === trim( (string) ( $c['next_who'] ?? '' ) ) && '' === trim( (string) ( $c['next_what'] ?? '' ) );
+	}
+
+	private function person_view( array $c, $can ) {
+		$c['derived']  = self::derive( $c, current_time( 'Y-m-d' ) );
+		$c['dead_end'] = $this->person_dead_end( $c );
+		if ( ! $can ) {
+			unset( $c['rev'], $c['private_notes'] );
+		}
+		return $c;
+	}
+
+	public function rest_persons_list() {
+		$can = $this->can_edit();
+		$out = array();
+		foreach ( $this->all_person_posts() as $post ) {
+			$c = $this->load_person( $post );
+			if ( ! $can && empty( $c['public'] ) ) {
+				continue;
+			}
+			$out[] = $this->person_view( $c, $can );
+		}
+		return $this->respond(
+			array(
+				'can_edit' => $can,
+				'persons' => $out,
+			)
+		);
+	}
+
+	public function rest_persons_export() {
+		$out = array();
+		foreach ( $this->all_person_posts() as $post ) {
+			$c = $this->load_person( $post );
+			unset( $c['id'], $c['rev'] );
+			$out[] = $c;
+		}
+		return $this->respond(
+			array(
+				'exported_at' => gmdate( 'c' ),
+				'site'        => home_url(),
+				'persons'     => $out,
+			)
+		);
+	}
+
+	public function rest_person_create( WP_REST_Request $req ) {
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON.', array( 'status' => 400 ) );
+		}
+		$data = $this->clean_person( $body, null );
+		if ( '' === $data['subject'] ) {
+			return new WP_Error( 'od_need_subject', 'A subject is required.', array( 'status' => 400 ) );
+		}
+		if ( ! empty( $data['closed'] ) && '' === $data['outcome'] ) {
+			return new WP_Error( 'od_need_outcome', 'A record cannot be closed without an outcome. No dead ends.', array( 'status' => 400 ) );
+		}
+		$data['rev'] = 1;
+		$id = wp_insert_post(
+			wp_slash(
+				array(
+					'post_type'    => self::CPT_PERSON,
+					'post_status'  => 'publish',
+					'post_title'   => $data['subject'],
+					'post_content' => '',
+				)
+			),
+			true
+		);
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		$this->save_person_meta( $id, $data );
+		return $this->respond( $this->person_view( $this->load_person( get_post( $id ) ), true ), 201 );
+	}
+
+	public function rest_person_update( WP_REST_Request $req ) {
+		$post = $this->get_person_post( (int) $req['id'] );
+		if ( ! $post ) {
+			return new WP_Error( 'od_not_found', 'No such record.', array( 'status' => 404 ) );
+		}
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON.', array( 'status' => 400 ) );
+		}
+		$prev = $this->load_person( $post );
+		if ( (int) ( $body['rev'] ?? -1 ) !== (int) $prev['rev'] ) {
+			return $this->respond(
+				array(
+					'code'    => 'od_conflict',
+					'message' => 'This record was changed somewhere else. Reloaded the latest version.',
+					'record'  => $this->person_view( $prev, true ),
+				),
+				409
+			);
+		}
+		$data = $this->clean_person( $body, $prev );
+		if ( '' === $data['subject'] ) {
+			return new WP_Error( 'od_need_subject', 'A subject is required.', array( 'status' => 400 ) );
+		}
+		if ( ! empty( $data['closed'] ) && '' === $data['outcome'] ) {
+			return new WP_Error( 'od_need_outcome', 'A record cannot be closed without an outcome. No dead ends.', array( 'status' => 400 ) );
+		}
+		$data['rev'] = (int) $prev['rev'] + 1;
+		wp_update_post(
+			wp_slash(
+				array(
+					'ID'         => $post->ID,
+					'post_title' => $data['subject'],
+				)
+			)
+		);
+		$this->save_person_meta( $post->ID, $data );
+		return $this->respond( $this->person_view( $this->load_person( get_post( $post->ID ) ), true ) );
+	}
+
+	public function rest_person_delete( WP_REST_Request $req ) {
+		$post = $this->get_person_post( (int) $req['id'] );
+		if ( ! $post ) {
+			return new WP_Error( 'od_not_found', 'No such record.', array( 'status' => 404 ) );
+		}
+		wp_trash_post( $post->ID );
+		return $this->respond( array( 'deleted' => true, 'id' => $post->ID ) );
+	}
+
+	public function rest_persons_import( WP_REST_Request $req ) {
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) || ! isset( $body['persons'] ) || ! is_array( $body['persons'] ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON like {"persons":[...]}.', array( 'status' => 400 ) );
+		}
+		$records = $this->clean_persons( $body['persons'] );
+		foreach ( $records as $c ) {
+			if ( ! empty( $c['closed'] ) && '' === $c['outcome'] ) {
+				return new WP_Error( 'od_need_outcome', 'A record cannot be closed without an outcome. No dead ends.', array( 'status' => 400 ) );
+			}
+		}
+		foreach ( $this->all_person_posts() as $post ) {
+			wp_trash_post( $post->ID ); // recoverable for 30 days; export first if it matters.
+		}
+		foreach ( $records as $c ) {
+			$c['rev'] = 1;
+			$id = wp_insert_post(
+				wp_slash(
+					array(
+						'post_type'    => self::CPT_PERSON,
+						'post_status'  => 'publish',
+						'post_title'   => $c['subject'],
+						'post_content' => '',
+					)
+				),
+				true
+			);
+			if ( ! is_wp_error( $id ) ) {
+				$this->save_person_meta( $id, $c );
+			}
+		}
+		return $this->respond( array( 'synced' => true, 'count' => count( $records ) ) );
+	}
+
+	/**
+	 * Clean one displaced-individual record. Every field is rebuilt from known types. Events
+	 * keep the thread event shape so the shared derive() clock works;
+	 * looped-in parties and events keep stable ids across saves.
+	 */
+	private function clean_person( array $in, $prev ) {
+		$cat = $in['category'] ?? 'retaliation';
+		$ch  = $in['channel'] ?? 'email';
+		$out = array(
+			'subject'          => $this->s( $in['subject'] ?? '', 240 ),
+			'category'         => in_array( $cat, self::PERSON_CATS, true ) ? $cat : 'retaliation',
+			'person_name'      => $this->s( $in['person_name'] ?? '', 160 ),
+			'person_role'      => $this->s( $in['person_role'] ?? '', 240 ),
+			'institution'      => $this->s( $in['institution'] ?? '', 160 ),
+			'jurisdiction'     => $this->s( $in['jurisdiction'] ?? '', 120 ),
+			'fired_on'         => $this->d( $in['fired_on'] ?? '' ),
+			'grounds_claimed'  => $this->t( $in['grounds_claimed'] ?? '', 4000 ),
+			'what_happened'    => $this->t( $in['what_happened'] ?? '', 8000 ),
+			'filed_with'       => $this->s( $in['filed_with'] ?? '', 160 ),
+			'reference_no'     => $this->s( $in['reference_no'] ?? '', 120 ),
+			'channel'          => in_array( $ch, self::CHANNELS, true ) ? $ch : 'email',
+			'complaint'        => $this->t( $in['complaint'] ?? '', 8000 ),
+			'they_said'        => $this->t( $in['they_said'] ?? '', 8000 ),
+			'they_did'         => $this->t( $in['they_did'] ?? '', 8000 ),
+			'conflict'         => $this->t( $in['conflict'] ?? '', 8000 ),
+			'next_who'         => $this->s( $in['next_who'] ?? '', 240 ),
+			'next_what'        => $this->t( $in['next_what'] ?? '', 2000 ),
+			'next_by'          => $this->d( $in['next_by'] ?? '' ),
+			'window_days'      => max( 1, min( 60, (int) ( $in['window_days'] ?? 7 ) ) ),
+			'business_days'    => ( $in['business_days'] ?? true ) !== false,
+			'expected_override' => $this->d( $in['expected_override'] ?? '' ),
+			'public'           => ! empty( $in['public'] ),
+			'closed'           => ! empty( $in['closed'] ),
+			'closed_on'        => $this->d( $in['closed_on'] ?? '' ),
+			'outcome'          => $this->t( $in['outcome'] ?? '', 8000 ),
+			'private_notes'    => $this->t( $in['private_notes'] ?? '', 8000 ),
+			'loop_ins'         => array(),
+			'events'           => array(),
+			'asks'             => array(), // derive() reads this; records track asks in next_what instead.
+			'rev'              => (int) ( $in['rev'] ?? 0 ),
+		);
+		$seen = array();
+		foreach ( array_slice( is_array( $in['loop_ins'] ?? null ) ? $in['loop_ins'] : array(), 0, 50 ) as $l ) {
+			if ( ! is_array( $l ) ) {
+				continue;
+			}
+			$party = $this->s( $l['party'] ?? '', 200 );
+			if ( '' === $party ) {
+				continue;
+			}
+			$id = $this->make_id( $l['id'] ?? '' );
+			while ( isset( $seen[ $id ] ) ) {
+				$id = $this->make_id( '' );
+			}
+			$seen[ $id ]     = true;
+			$st              = $l['status'] ?? 'awaiting';
+			$out['loop_ins'][] = array(
+				'id'           => $id,
+				'party'        => $party,
+				'note'         => $this->t( $l['note'] ?? '', 2000 ),
+				'contacted_on' => $this->d( $l['contacted_on'] ?? '' ),
+				'status'       => in_array( $st, self::LOOP_STATES, true ) ? $st : 'awaiting',
+				'reply'        => $this->t( $l['reply'] ?? '', 4000 ),
+			);
+		}
+		$seen = array();
+		foreach ( array_slice( is_array( $in['events'] ?? null ) ? $in['events'] : array(), 0, 300 ) as $e ) {
+			if ( ! is_array( $e ) ) {
+				continue;
+			}
+			$text = $this->t( $e['text'] ?? '', 4000 );
+			$date = $this->d( $e['date'] ?? '' );
+			if ( '' === $text && '' === $date ) {
+				continue;
+			}
+			$id = $this->make_id( $e['id'] ?? '' );
+			while ( isset( $seen[ $id ] ) ) {
+				$id = $this->make_id( '' );
+			}
+			$seen[ $id ]     = true;
+			$type            = $e['type'] ?? 'note';
+			$out['events'][] = array(
+				'id'          => $id,
+				'date'        => $date,
+				'type'        => in_array( $type, self::EVENTS, true ) ? $type : 'note',
+				'text'        => $text,
+				'voided'      => ! empty( $e['voided'] ),
+				'void_reason' => $this->s( $e['void_reason'] ?? '', 300 ),
+			);
+		}
+		return $out;
+	}
+
+	private function clean_persons( array $in ) {
+		$out = array();
+		foreach ( array_slice( $in, 0, 200 ) as $c ) {
+			if ( ! is_array( $c ) ) {
+				continue;
+			}
+			$cl = $this->clean_person( $c, null );
+			if ( '' === $cl['subject'] ) {
+				continue;
+			}
+			unset( $cl['rev'], $cl['asks'] );
+			foreach ( $cl['loop_ins'] as &$l ) {
+				unset( $l['id'] );
+			}
+			unset( $l );
+			foreach ( $cl['events'] as &$e ) {
+				unset( $e['id'] );
+			}
+			unset( $e );
+			$out[] = $cl;
+		}
+		return $out;
+	}
+
+	/** @var bool Whether the displaced config block has been printed already. */
+	private $dp_localized = false;
+
+	public function displaced_shortcode( $atts ) {
+		$a = shortcode_atts(
+			array(
+				'title' => 'Displaced / Targeted Individuals Desk',
+				'intro' => '',
+			),
+			$atts,
+			'displaced_desk'
+		);
+
+		$can = $this->can_edit();
+
+		if ( ! wp_script_is( 'outreach-desk', 'registered' ) ) {
+			$this->register_assets();
+		}
+		wp_enqueue_style( 'outreach-desk' );
+		wp_enqueue_script( 'outreach-desk-displaced' );
+		if ( ! $this->dp_localized ) {
+			$this->dp_localized = true;
+			wp_localize_script(
+				'outreach-desk-displaced',
+				'DISPLACED_DESK',
+				array(
+					'rest'  => esc_url_raw( rest_url( self::NS . '/' ) ),
+					'nonce' => $can ? wp_create_nonce( 'wp_rest' ) : '',
+					'ajax'  => $can ? esc_url_raw( admin_url( 'admin-ajax.php' ) ) : '',
+				)
+			);
+		}
+
+		if ( $can && ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+
+		return sprintf(
+			'<div class="odesk ddesk" data-title="%s" data-intro="%s"></div><noscript><p>The Displaced / Targeted Individuals Desk needs JavaScript turned on.</p></noscript>',
+			esc_attr( $a['title'] ),
+			esc_attr( $a['intro'] )
+		);
+	}
 }
 
 register_deactivation_hook( __FILE__, array( 'Outreach_Desk', 'on_deactivate' ) );
