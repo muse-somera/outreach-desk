@@ -1,7 +1,7 @@
 === Outreach Desk ===
 Requires at least: 5.8
 Requires PHP: 7.4
-Stable tag: 1.10.0
+Stable tag: 1.11.0
 License: GPLv2 or later
 
 A desk for the emails and letters you send to organizations: what you asked, what was answered, whether they replied, and when the next reply is due. You see add/edit controls; visitors see the same desk read-only.
@@ -27,6 +27,8 @@ Security audits by Wren.
    Records track complaints about named government officials: the official (name, role, agency, jurisdiction), the body the complaint was filed with, the date filed, the reference or complaint number, what was filed, what the official said versus what they did and how the two conflict, a next step (an open record without one is flagged DEAD END — no dead ends allowed), follow-up clocks, and looped-in parties still owing replies. A record cannot be closed without an outcome. Visitors see public records read-only; private notes are never shown to them. Import/Export JSON uses {"officials":[...]} and Import replaces all records (they go to the WordPress trash first, recoverable for 30 days). Deleting the plugin keeps records in the database, like threads, matters and cases.
 7. For the Displaced / Targeted Individuals Desk, create a fifth page with:  [displaced_desk]
    Records track people who were fired or pushed out for bad reasons: the person (name, the role they held), the institution that fired them, the date it happened, the reason the institution gave, what actually happened, where the fight was taken (EEOC, NLRB, an agency, a court, the press) with its reference or case number, what we filed or demanded, what the institution said versus what it did and how the two conflict, a next step (an open record without one is flagged DEAD END — no dead ends allowed), follow-up clocks, and looped-in parties still owing replies. A record cannot be closed without an outcome. Visitors see public records read-only; private notes are never shown to them. Import/Export JSON uses {"persons":[...]} and Import replaces all records (they go to the WordPress trash first, recoverable for 30 days). Deleting the plugin keeps records in the database, like the other desks.
+8. For the FOIA Tracking Desk, create a sixth page with:  [foia_desk]
+   Records track FOIA and Privacy Act requests: the agency asked (and the office inside it), what was asked for, the date filed, the reference or case number, what the agency said versus what it did and how the two conflict, and — when a production lands — what they actually gave us, kept on the record. A next step is mandatory (an open record without one is flagged DEAD END — no dead ends allowed), with follow-up clocks and looped-in parties still owing replies. A record cannot be closed without an outcome. Visitors see public records read-only; private notes are never shown to them. Import/Export JSON uses {"requests":[...]} and Import replaces all records (they go to the WordPress trash first, recoverable for 30 days). Deleting the plugin keeps records in the database, like the other desks.
 
 == Who sees what ==
 
@@ -55,6 +57,9 @@ Reminder email (in the desk's admin bar) can email you each morning when a follo
 * Deactivating keeps all data. Deleting the plugin removes only the reminder settings and schedule. Your threads are deliberately kept in the database (they are a record); remove them yourself if you really want them gone.
 
 == Changelog ==
+
+= 1.11.0 =
+* New sixth desk: the FOIA Tracking Desk ([foia_desk]). Records track FOIA and Privacy Act requests: the agency asked (name and office/component), what was asked for, the date filed, the reference or case number, what the agency said versus what it did and how the two conflict, and what they actually gave us when a production lands; a mandatory next step — an open record without one is flagged DEAD END; looped-in parties with awaiting/replied status; the same reply-clock math as threads; and a timeline with voidable events. A record cannot be closed without an outcome — the server refuses it. Records live in their own private post type with editors-only write routes; the public view strips private notes and revision data. Import/Export JSON ({"requests":[...]}) mirrors the other desks. Desk edit by Muse at the owner's direction; audited by Wren before shipping.
 
 = 1.10.0 =
 * New fifth desk: the Displaced / Targeted Individuals Desk ([displaced_desk]). Records track a person who was fired or pushed out (name, the role they held), the institution that fired them, the date, the reason the institution gave, what actually happened, where the fight was taken and its reference number, what we filed or demanded, what the institution said versus what it did and how the two conflict; a mandatory next step — an open record without one is flagged DEAD END; looped-in parties with awaiting/replied status; the same reply-clock math as threads; and a timeline with voidable events. A record cannot be closed without an outcome — the server refuses it. Records live in their own private post type with editors-only write routes; the public view strips private notes and revision data. Import/Export JSON ({"persons":[...]}) mirrors the other desks. Desk edit by Muse at the owner's direction; audited by Wren before shipping.

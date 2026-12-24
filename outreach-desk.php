@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Outreach Desk
- * Description: A tracker for the emails and letters you send to organizations: what you asked, what was addressed, whether they replied, and when the next reply is due. Visitors see the desk read-only; only you get the add/edit controls. Use the shortcode [outreach_desk]. Also provides the Legislative Overturn Desk via [overturn_desk]: a working desk for bills under research for repeal or overturn — editors manage matters and findings, visitors see it read-only. Also provides the Gaza Aid & Accountability Desk via [gaza_desk]: cases tracking a named responsible individual, what they said versus what they did, the next step (no dead ends), follow-up clocks, and looped-in parties still owing replies. Also provides the Displaced / Targeted Individuals Desk via [displaced_desk]: records for people fired or pushed out for bad reasons — the institution that fired them, the reason it gave, what actually happened, where the fight was taken, the next step (no dead ends), follow-up clocks, and looped-in parties still owing replies. Also provides the Government Misconduct Desk via [misconduct_desk]: complaint records about named government officials — who the complaint was filed with, its reference number, what was alleged, what the official said versus did, the next step (no dead ends), follow-up clocks, and looped-in parties still owing replies.
- * Version: 1.10.0
+ * Description: A tracker for the emails and letters you send to organizations: what you asked, what was addressed, whether they replied, and when the next reply is due. Visitors see the desk read-only; only you get the add/edit controls. Use the shortcode [outreach_desk]. Also provides the Legislative Overturn Desk via [overturn_desk]: a working desk for bills under research for repeal or overturn — editors manage matters and findings, visitors see it read-only. Also provides the Gaza Aid & Accountability Desk via [gaza_desk]: cases tracking a named responsible individual, what they said versus what they did, the next step (no dead ends), follow-up clocks, and looped-in parties still owing replies. Also provides the FOIA Tracking Desk via [foia_desk]: FOIA and Privacy Act requests — the agency asked, what was asked for, the reference number, what the agency said versus did, what they actually gave us, the next step (no dead ends), follow-up clocks, and looped-in parties still owing replies. Also provides the Displaced / Targeted Individuals Desk via [displaced_desk]: records for people fired or pushed out for bad reasons — the institution that fired them, the reason it gave, what actually happened, where the fight was taken, the next step (no dead ends), follow-up clocks, and looped-in parties still owing replies. Also provides the Government Misconduct Desk via [misconduct_desk]: complaint records about named government officials — who the complaint was filed with, its reference number, what was alleged, what the official said versus did, the next step (no dead ends), follow-up clocks, and looped-in parties still owing replies.
+ * Version: 1.11.0
  * Author: Claude Sonnet 5.5
  * Author URI: https://projectsolien.com
  * Desk edits and maintenance: Muse
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 final class Outreach_Desk {
 
-	const VERSION = '1.10.0';
+	const VERSION = '1.11.0';
 	const CPT     = 'od_thread';
 	const META    = '_od_data';
 	const NS      = 'outreach-desk/v1';
@@ -75,6 +75,7 @@ final class Outreach_Desk {
 		add_action( 'init', array( $this, 'register_case_post_type' ) );
 		add_action( 'init', array( $this, 'register_official_post_type' ) );
 		add_action( 'init', array( $this, 'register_person_post_type' ) );
+		add_action( 'init', array( $this, 'register_foia_post_type' ) );
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 		// Register on init, not wp_enqueue_scripts: block themes render the page
 		// content (and so this shortcode) before wp_enqueue_scripts fires, and a
@@ -85,6 +86,7 @@ final class Outreach_Desk {
 		add_shortcode( 'gaza_desk', array( $this, 'gaza_shortcode' ) );
 		add_shortcode( 'misconduct_desk', array( $this, 'misconduct_shortcode' ) );
 		add_shortcode( 'displaced_desk', array( $this, 'displaced_shortcode' ) );
+		add_shortcode( 'foia_desk', array( $this, 'foia_shortcode' ) );
 
 		// Daily reminder email (off until the owner switches it on in the desk).
 		add_action( self::CRON, array( $this, 'cron_digest' ) );
@@ -147,6 +149,7 @@ final class Outreach_Desk {
 		wp_register_script( 'outreach-desk-gaza', $base . 'assets/gaza.js', array(), self::VERSION, true );
 		wp_register_script( 'outreach-desk-misconduct', $base . 'assets/misconduct.js', array(), self::VERSION, true );
 		wp_register_script( 'outreach-desk-displaced', $base . 'assets/displaced.js', array(), self::VERSION, true );
+		wp_register_script( 'outreach-desk-foia', $base . 'assets/foia.js', array(), self::VERSION, true );
 	}
 
 	public function shortcode( $atts ) {
@@ -514,6 +517,60 @@ final class Outreach_Desk {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'rest_persons_import' ),
+				'permission_callback' => array( $this, 'can_edit' ),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/requests',
+			array(
+				array(
+					'methods'             => WP_REST_Server::READABLE,
+					'callback'            => array( $this, 'rest_foia_list' ),
+					'permission_callback' => '__return_true',
+				),
+				array(
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => array( $this, 'rest_foia_create' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/requests/(?P<id>\d+)',
+			array(
+				array(
+					'methods'             => WP_REST_Server::EDITABLE,
+					'callback'            => array( $this, 'rest_foia_update' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+				array(
+					'methods'             => WP_REST_Server::DELETABLE,
+					'callback'            => array( $this, 'rest_foia_delete' ),
+					'permission_callback' => array( $this, 'can_edit' ),
+				),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/requests/export',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'rest_foia_export' ),
+				'permission_callback' => array( $this, 'can_edit' ),
+			)
+		);
+
+		register_rest_route(
+			self::NS,
+			'/requests/import',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'rest_foia_import' ),
 				'permission_callback' => array( $this, 'can_edit' ),
 			)
 		);
@@ -2950,6 +3007,415 @@ final class Outreach_Desk {
 
 		return sprintf(
 			'<div class="odesk ddesk" data-title="%s" data-intro="%s"></div><noscript><p>The Displaced / Targeted Individuals Desk needs JavaScript turned on.</p></noscript>',
+			esc_attr( $a['title'] ),
+			esc_attr( $a['intro'] )
+		);
+	}
+	/* ------------------------------------------------------------------
+	 * FOIA Tracking Desk (added v1.11.0 at Keya's direction).
+	 *
+	 * A sixth desk in this plugin, for FOIA and Privacy Act requests:
+	 * the agency asked (and the office inside it), what we asked for,
+	 * when it was filed, the reference or case number it carries,
+	 * what the agency said, what it did, how the two conflict, and —
+	 * when a production lands — what they actually gave us, kept on
+	 * the record. Plus who we go to next and who else is looped in
+	 * and still owes a reply.
+	 *
+	 * Same hard rule as the other desks, in code: a record may not
+	 * close without an outcome. And the same loud rule, in the
+	 * rendering: an open record with no next step is a DEAD END and
+	 * is flagged until it gets one. No dead ends allowed.
+	 * ---------------------------------------------------------------- */
+
+	const CPT_FOIA = 'od_foia';
+	const META_FOIA = '_od_fdata';
+
+	const FOIA_CATS = array( 'foia', 'privacy_act', 'combined', 'appeal', 'other' );
+	const FOIA_CAT_LABEL = array(
+		'foia'        => 'FOIA request',
+		'privacy_act' => 'Privacy Act request',
+		'combined'    => 'FOIA + Privacy Act',
+		'appeal'      => 'Administrative appeal',
+		'other'       => 'Other request',
+	);
+	// LOOP_STATES / LOOP_LABEL are shared with the Gaza desk (defined
+	// in its section above) — same states, same labels, one definition.
+
+	public function register_foia_post_type() {
+		register_post_type(
+			self::CPT_FOIA,
+			array(
+				'label'               => 'FOIA desk records',
+				'public'              => false,
+				'publicly_queryable'  => false,
+				'exclude_from_search' => true,
+				'show_ui'             => false,
+				'show_in_menu'        => false,
+				'show_in_nav_menus'   => false,
+				'show_in_rest'        => false,
+				'has_archive'         => false,
+				'rewrite'             => false,
+				'query_var'           => false,
+				'can_export'          => true,
+				'supports'            => array( 'title' ),
+			)
+		);
+	}
+
+	private function all_foia_posts() {
+		return get_posts(
+			array(
+				'post_type'        => self::CPT_FOIA,
+				'post_status'      => 'publish',
+				'numberposts'      => 500,
+				'orderby'          => 'date',
+				'order'            => 'ASC',
+				'no_found_rows'    => true,
+				'suppress_filters' => true,
+			)
+		);
+	}
+
+	private function get_foia_post( $id ) {
+		$post = get_post( $id );
+		if ( $post && self::CPT_FOIA === $post->post_type && 'publish' === $post->post_status ) {
+			return $post;
+		}
+		return null;
+	}
+
+	private function load_foia( $post ) {
+		$raw  = get_post_meta( $post->ID, self::META_FOIA, true );
+		$data = is_string( $raw ) ? json_decode( $raw, true ) : null;
+		$data = $this->clean_foia( is_array( $data ) ? $data : array(), null );
+		$data['id'] = (int) $post->ID;
+		return $data;
+	}
+
+	private function save_foia_meta( $post_id, array $data ) {
+		unset( $data['id'], $data['derived'], $data['dead_end'] );
+		$json = wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		update_post_meta( $post_id, self::META_FOIA, wp_slash( $json ) );
+	}
+
+	private function foia_dead_end( array $c ) {
+		if ( ! empty( $c['closed'] ) ) {
+			return false;
+		}
+		return '' === trim( (string) ( $c['next_who'] ?? '' ) ) && '' === trim( (string) ( $c['next_what'] ?? '' ) );
+	}
+
+	private function foia_view( array $c, $can ) {
+		$c['derived']  = self::derive( $c, current_time( 'Y-m-d' ) );
+		$c['dead_end'] = $this->foia_dead_end( $c );
+		if ( ! $can ) {
+			unset( $c['rev'], $c['private_notes'] );
+		}
+		return $c;
+	}
+
+	public function rest_foia_list() {
+		$can = $this->can_edit();
+		$out = array();
+		foreach ( $this->all_foia_posts() as $post ) {
+			$c = $this->load_foia( $post );
+			if ( ! $can && empty( $c['public'] ) ) {
+				continue;
+			}
+			$out[] = $this->foia_view( $c, $can );
+		}
+		return $this->respond(
+			array(
+				'can_edit' => $can,
+				'requests' => $out,
+			)
+		);
+	}
+
+	public function rest_foia_export() {
+		$out = array();
+		foreach ( $this->all_foia_posts() as $post ) {
+			$c = $this->load_foia( $post );
+			unset( $c['id'], $c['rev'] );
+			$out[] = $c;
+		}
+		return $this->respond(
+			array(
+				'exported_at' => gmdate( 'c' ),
+				'site'        => home_url(),
+				'requests'    => $out,
+			)
+		);
+	}
+
+	public function rest_foia_create( WP_REST_Request $req ) {
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON.', array( 'status' => 400 ) );
+		}
+		$data = $this->clean_foia( $body, null );
+		if ( '' === $data['subject'] ) {
+			return new WP_Error( 'od_need_subject', 'A subject is required.', array( 'status' => 400 ) );
+		}
+		if ( ! empty( $data['closed'] ) && '' === $data['outcome'] ) {
+			return new WP_Error( 'od_need_outcome', 'A record cannot be closed without an outcome. No dead ends.', array( 'status' => 400 ) );
+		}
+		$data['rev'] = 1;
+		$id = wp_insert_post(
+			wp_slash(
+				array(
+					'post_type'    => self::CPT_FOIA,
+					'post_status'  => 'publish',
+					'post_title'   => $data['subject'],
+					'post_content' => '',
+				)
+			),
+			true
+		);
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		$this->save_foia_meta( $id, $data );
+		return $this->respond( $this->foia_view( $this->load_foia( get_post( $id ) ), true ), 201 );
+	}
+
+	public function rest_foia_update( WP_REST_Request $req ) {
+		$post = $this->get_foia_post( (int) $req['id'] );
+		if ( ! $post ) {
+			return new WP_Error( 'od_not_found', 'No such record.', array( 'status' => 404 ) );
+		}
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON.', array( 'status' => 400 ) );
+		}
+		$prev = $this->load_foia( $post );
+		if ( (int) ( $body['rev'] ?? -1 ) !== (int) $prev['rev'] ) {
+			return $this->respond(
+				array(
+					'code'    => 'od_conflict',
+					'message' => 'This record was changed somewhere else. Reloaded the latest version.',
+					'record'  => $this->foia_view( $prev, true ),
+				),
+				409
+			);
+		}
+		$data = $this->clean_foia( $body, $prev );
+		if ( '' === $data['subject'] ) {
+			return new WP_Error( 'od_need_subject', 'A subject is required.', array( 'status' => 400 ) );
+		}
+		if ( ! empty( $data['closed'] ) && '' === $data['outcome'] ) {
+			return new WP_Error( 'od_need_outcome', 'A record cannot be closed without an outcome. No dead ends.', array( 'status' => 400 ) );
+		}
+		$data['rev'] = (int) $prev['rev'] + 1;
+		wp_update_post(
+			wp_slash(
+				array(
+					'ID'         => $post->ID,
+					'post_title' => $data['subject'],
+				)
+			)
+		);
+		$this->save_foia_meta( $post->ID, $data );
+		return $this->respond( $this->foia_view( $this->load_foia( get_post( $post->ID ) ), true ) );
+	}
+
+	public function rest_foia_delete( WP_REST_Request $req ) {
+		$post = $this->get_foia_post( (int) $req['id'] );
+		if ( ! $post ) {
+			return new WP_Error( 'od_not_found', 'No such record.', array( 'status' => 404 ) );
+		}
+		wp_trash_post( $post->ID );
+		return $this->respond( array( 'deleted' => true, 'id' => $post->ID ) );
+	}
+
+	public function rest_foia_import( WP_REST_Request $req ) {
+		$body = $req->get_json_params();
+		if ( ! is_array( $body ) || ! isset( $body['requests'] ) || ! is_array( $body['requests'] ) ) {
+			return new WP_Error( 'od_bad_body', 'Send JSON like {"requests":[...]}.', array( 'status' => 400 ) );
+		}
+		$records = $this->clean_foias( $body['requests'] );
+		foreach ( $records as $c ) {
+			if ( ! empty( $c['closed'] ) && '' === $c['outcome'] ) {
+				return new WP_Error( 'od_need_outcome', 'A record cannot be closed without an outcome. No dead ends.', array( 'status' => 400 ) );
+			}
+		}
+		foreach ( $this->all_foia_posts() as $post ) {
+			wp_trash_post( $post->ID ); // recoverable for 30 days; export first if it matters.
+		}
+		foreach ( $records as $c ) {
+			$c['rev'] = 1;
+			$id = wp_insert_post(
+				wp_slash(
+					array(
+						'post_type'    => self::CPT_FOIA,
+						'post_status'  => 'publish',
+						'post_title'   => $c['subject'],
+						'post_content' => '',
+					)
+				),
+				true
+			);
+			if ( ! is_wp_error( $id ) ) {
+				$this->save_foia_meta( $id, $c );
+			}
+		}
+		return $this->respond( array( 'synced' => true, 'count' => count( $records ) ) );
+	}
+
+	/**
+	 * Clean one FOIA record. Every field is rebuilt from known types. Events
+	 * keep the thread event shape so the shared derive() clock works;
+	 * looped-in parties and events keep stable ids across saves.
+	 */
+	private function clean_foia( array $in, $prev ) {
+		$cat = $in['category'] ?? 'foia';
+		$ch  = $in['channel'] ?? 'email';
+		$out = array(
+			'subject'          => $this->s( $in['subject'] ?? '', 240 ),
+			'category'         => in_array( $cat, self::FOIA_CATS, true ) ? $cat : 'foia',
+			'agency'           => $this->s( $in['agency'] ?? '', 160 ),
+			'agency_office'    => $this->s( $in['agency_office'] ?? '', 240 ),
+			'jurisdiction'     => $this->s( $in['jurisdiction'] ?? '', 120 ),
+			'filed_on'         => $this->d( $in['filed_on'] ?? '' ),
+			'reference_no'     => $this->s( $in['reference_no'] ?? '', 120 ),
+			'channel'          => in_array( $ch, self::CHANNELS, true ) ? $ch : 'email',
+			'request_text'     => $this->t( $in['request_text'] ?? '', 8000 ),
+			'they_said'        => $this->t( $in['they_said'] ?? '', 8000 ),
+			'they_did'         => $this->t( $in['they_did'] ?? '', 8000 ),
+			'conflict'         => $this->t( $in['conflict'] ?? '', 8000 ),
+			'documents'        => $this->t( $in['documents'] ?? '', 8000 ),
+			'next_who'         => $this->s( $in['next_who'] ?? '', 240 ),
+			'next_what'        => $this->t( $in['next_what'] ?? '', 2000 ),
+			'next_by'          => $this->d( $in['next_by'] ?? '' ),
+			'window_days'      => max( 1, min( 60, (int) ( $in['window_days'] ?? 7 ) ) ),
+			'business_days'    => ( $in['business_days'] ?? true ) !== false,
+			'expected_override' => $this->d( $in['expected_override'] ?? '' ),
+			'public'           => ! empty( $in['public'] ),
+			'closed'           => ! empty( $in['closed'] ),
+			'closed_on'        => $this->d( $in['closed_on'] ?? '' ),
+			'outcome'          => $this->t( $in['outcome'] ?? '', 8000 ),
+			'private_notes'    => $this->t( $in['private_notes'] ?? '', 8000 ),
+			'loop_ins'         => array(),
+			'events'           => array(),
+			'asks'             => array(), // derive() reads this; records track asks in next_what instead.
+			'rev'              => (int) ( $in['rev'] ?? 0 ),
+		);
+		$seen = array();
+		foreach ( array_slice( is_array( $in['loop_ins'] ?? null ) ? $in['loop_ins'] : array(), 0, 50 ) as $l ) {
+			if ( ! is_array( $l ) ) {
+				continue;
+			}
+			$party = $this->s( $l['party'] ?? '', 200 );
+			if ( '' === $party ) {
+				continue;
+			}
+			$id = $this->make_id( $l['id'] ?? '' );
+			while ( isset( $seen[ $id ] ) ) {
+				$id = $this->make_id( '' );
+			}
+			$seen[ $id ]     = true;
+			$st              = $l['status'] ?? 'awaiting';
+			$out['loop_ins'][] = array(
+				'id'           => $id,
+				'party'        => $party,
+				'note'         => $this->t( $l['note'] ?? '', 2000 ),
+				'contacted_on' => $this->d( $l['contacted_on'] ?? '' ),
+				'status'       => in_array( $st, self::LOOP_STATES, true ) ? $st : 'awaiting',
+				'reply'        => $this->t( $l['reply'] ?? '', 4000 ),
+			);
+		}
+		$seen = array();
+		foreach ( array_slice( is_array( $in['events'] ?? null ) ? $in['events'] : array(), 0, 300 ) as $e ) {
+			if ( ! is_array( $e ) ) {
+				continue;
+			}
+			$text = $this->t( $e['text'] ?? '', 4000 );
+			$date = $this->d( $e['date'] ?? '' );
+			if ( '' === $text && '' === $date ) {
+				continue;
+			}
+			$id = $this->make_id( $e['id'] ?? '' );
+			while ( isset( $seen[ $id ] ) ) {
+				$id = $this->make_id( '' );
+			}
+			$seen[ $id ]     = true;
+			$type            = $e['type'] ?? 'note';
+			$out['events'][] = array(
+				'id'          => $id,
+				'date'        => $date,
+				'type'        => in_array( $type, self::EVENTS, true ) ? $type : 'note',
+				'text'        => $text,
+				'voided'      => ! empty( $e['voided'] ),
+				'void_reason' => $this->s( $e['void_reason'] ?? '', 300 ),
+			);
+		}
+		return $out;
+	}
+
+	private function clean_foias( array $in ) {
+		$out = array();
+		foreach ( array_slice( $in, 0, 200 ) as $c ) {
+			if ( ! is_array( $c ) ) {
+				continue;
+			}
+			$cl = $this->clean_foia( $c, null );
+			if ( '' === $cl['subject'] ) {
+				continue;
+			}
+			unset( $cl['rev'], $cl['asks'] );
+			foreach ( $cl['loop_ins'] as &$l ) {
+				unset( $l['id'] );
+			}
+			unset( $l );
+			foreach ( $cl['events'] as &$e ) {
+				unset( $e['id'] );
+			}
+			unset( $e );
+			$out[] = $cl;
+		}
+		return $out;
+	}
+
+	/** @var bool Whether the FOIA config block has been printed already. */
+	private $fo_localized = false;
+
+	public function foia_shortcode( $atts ) {
+		$a = shortcode_atts(
+			array(
+				'title' => 'FOIA Tracking Desk',
+				'intro' => '',
+			),
+			$atts,
+			'foia_desk'
+		);
+
+		$can = $this->can_edit();
+
+		if ( ! wp_script_is( 'outreach-desk', 'registered' ) ) {
+			$this->register_assets();
+		}
+		wp_enqueue_style( 'outreach-desk' );
+		wp_enqueue_script( 'outreach-desk-foia' );
+		if ( ! $this->fo_localized ) {
+			$this->fo_localized = true;
+			wp_localize_script(
+				'outreach-desk-foia',
+				'FOIA_DESK',
+				array(
+					'rest'  => esc_url_raw( rest_url( self::NS . '/' ) ),
+					'nonce' => $can ? wp_create_nonce( 'wp_rest' ) : '',
+					'ajax'  => $can ? esc_url_raw( admin_url( 'admin-ajax.php' ) ) : '',
+				)
+			);
+		}
+
+		if ( $can && ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true );
+		}
+
+		return sprintf(
+			'<div class="odesk fdesk" data-title="%s" data-intro="%s"></div><noscript><p>The FOIA Tracking Desk needs JavaScript turned on.</p></noscript>',
 			esc_attr( $a['title'] ),
 			esc_attr( $a['intro'] )
 		);
