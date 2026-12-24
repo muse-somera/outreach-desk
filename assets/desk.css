@@ -306,3 +306,27 @@
 .ddesk .dp-loop { margin: 0 0 .45rem; }
 .ddesk .dp-loop-date { color: var(--od-muted); }
 .ddesk .dp-voided { text-decoration: line-through; color: var(--od-muted); }
+
+/* v1.11.0: FOIA Tracking Desk — mirrors the other desk rules under
+   .fdesk / .fo- so desks never depend on each other's classes. */
+.fdesk .fo-filters { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 1rem; }
+.fdesk .fo-filter { padding: .35rem .7rem; border: 1px solid var(--od-faint); background: #fff; color: var(--od-ink); cursor: pointer; }
+.fdesk .fo-filter-on { background: var(--od-ink); color: var(--od-paper); border-color: var(--od-ink); }
+.fdesk .fo-agency { margin: .2rem 0 .4rem; }
+.fdesk .fo-filed { margin: .1rem 0 .4rem; color: var(--od-muted); }
+.fdesk .fo-clock { margin: .1rem 0 .5rem; color: var(--od-muted); }
+.fdesk .fo-block { border-top: 1px solid var(--od-rule); padding: .5rem 0 .2rem; margin-top: .5rem; }
+.fdesk .fo-block h5 { margin: 0 0 .25rem; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; color: var(--od-muted); }
+.fdesk .fo-block p { margin: 0 0 .4rem; }
+.fdesk .fo-block-conflict { background: var(--od-red-bg); padding: .5rem .6rem .2rem; }
+.fdesk .fo-block-outcome { background: var(--od-pine-bg); padding: .5rem .6rem .2rem; }
+.fdesk .fo-next { margin: .7rem 0 0; padding: .5rem .7rem; background: var(--od-pine-bg); border: 1px solid var(--od-pine); }
+.fdesk .fo-next-dead { background: var(--od-red-bg); border-color: var(--od-red); color: var(--od-red); }
+.fdesk .fo-chip-deadend { background: var(--od-red); color: #fff; border-color: var(--od-red); }
+.fdesk .fo-chip-overdue { background: var(--od-red-bg); border-color: var(--od-red); color: var(--od-red); }
+.fdesk .fo-chip-awaiting { background: var(--od-gold-bg); border-color: var(--od-gold); }
+.fdesk .fo-loops { margin-top: .7rem; border-top: 1px solid var(--od-rule); padding-top: .5rem; }
+.fdesk .fo-loops h5 { margin: 0 0 .3rem; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; color: var(--od-muted); }
+.fdesk .fo-loop { margin: 0 0 .45rem; }
+.fdesk .fo-loop-date { color: var(--od-muted); }
+.fdesk .fo-voided { text-decoration: line-through; color: var(--od-muted); }
