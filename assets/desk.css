@@ -257,3 +257,52 @@
 .otdesk .ot-verif-voided { text-decoration: line-through; color: var(--od-muted); }
 .otdesk .ot-vrow { border-top: 1px dashed var(--od-faint); padding: .5rem 0 .2rem; margin-top: .5rem; }
 .otdesk .ot-vstatic { margin: 0 0 .3rem; }
+
+/* v1.9.0: Government Misconduct Desk — mirrors the Gaza desk rules under
+   .mdesk / .mc- so the two desks never depend on each other's classes. */
+.mdesk .mc-filters { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 1rem; }
+.mdesk .mc-filter { padding: .35rem .7rem; border: 1px solid var(--od-faint); background: #fff; color: var(--od-ink); cursor: pointer; }
+.mdesk .mc-filter-on { background: var(--od-ink); color: var(--od-paper); border-color: var(--od-ink); }
+.mdesk .mc-official { margin: .2rem 0 .4rem; }
+.mdesk .mc-filed { margin: .1rem 0 .4rem; color: var(--od-muted); }
+.mdesk .mc-clock { margin: .1rem 0 .5rem; color: var(--od-muted); }
+.mdesk .mc-block { border-top: 1px solid var(--od-rule); padding: .5rem 0 .2rem; margin-top: .5rem; }
+.mdesk .mc-block h5 { margin: 0 0 .25rem; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; color: var(--od-muted); }
+.mdesk .mc-block p { margin: 0 0 .4rem; }
+.mdesk .mc-block-conflict { background: var(--od-red-bg); padding: .5rem .6rem .2rem; }
+.mdesk .mc-block-outcome { background: var(--od-pine-bg); padding: .5rem .6rem .2rem; }
+.mdesk .mc-next { margin: .7rem 0 0; padding: .5rem .7rem; background: var(--od-pine-bg); border: 1px solid var(--od-pine); }
+.mdesk .mc-next-dead { background: var(--od-red-bg); border-color: var(--od-red); color: var(--od-red); }
+.mdesk .mc-chip-deadend { background: var(--od-red); color: #fff; border-color: var(--od-red); }
+.mdesk .mc-chip-overdue { background: var(--od-red-bg); border-color: var(--od-red); color: var(--od-red); }
+.mdesk .mc-chip-awaiting { background: var(--od-gold-bg); border-color: var(--od-gold); }
+.mdesk .mc-loops { margin-top: .7rem; border-top: 1px solid var(--od-rule); padding-top: .5rem; }
+.mdesk .mc-loops h5 { margin: 0 0 .3rem; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; color: var(--od-muted); }
+.mdesk .mc-loop { margin: 0 0 .45rem; }
+.mdesk .mc-loop-date { color: var(--od-muted); }
+.mdesk .mc-voided { text-decoration: line-through; color: var(--od-muted); }
+
+/* v1.10.0: Displaced / Targeted Individuals Desk — mirrors the Misconduct
+   desk rules under .ddesk / .dp- so desks never depend on each other's
+   classes. */
+.ddesk .dp-filters { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0 0 1rem; }
+.ddesk .dp-filter { padding: .35rem .7rem; border: 1px solid var(--od-faint); background: #fff; color: var(--od-ink); cursor: pointer; }
+.ddesk .dp-filter-on { background: var(--od-ink); color: var(--od-paper); border-color: var(--od-ink); }
+.ddesk .dp-person { margin: .2rem 0 .4rem; }
+.ddesk .dp-filed { margin: .1rem 0 .4rem; color: var(--od-muted); }
+.ddesk .dp-clock { margin: .1rem 0 .5rem; color: var(--od-muted); }
+.ddesk .dp-block { border-top: 1px solid var(--od-rule); padding: .5rem 0 .2rem; margin-top: .5rem; }
+.ddesk .dp-block h5 { margin: 0 0 .25rem; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; color: var(--od-muted); }
+.ddesk .dp-block p { margin: 0 0 .4rem; }
+.ddesk .dp-block-conflict { background: var(--od-red-bg); padding: .5rem .6rem .2rem; }
+.ddesk .dp-block-outcome { background: var(--od-pine-bg); padding: .5rem .6rem .2rem; }
+.ddesk .dp-next { margin: .7rem 0 0; padding: .5rem .7rem; background: var(--od-pine-bg); border: 1px solid var(--od-pine); }
+.ddesk .dp-next-dead { background: var(--od-red-bg); border-color: var(--od-red); color: var(--od-red); }
+.ddesk .dp-chip-deadend { background: var(--od-red); color: #fff; border-color: var(--od-red); }
+.ddesk .dp-chip-overdue { background: var(--od-red-bg); border-color: var(--od-red); color: var(--od-red); }
+.ddesk .dp-chip-awaiting { background: var(--od-gold-bg); border-color: var(--od-gold); }
+.ddesk .dp-loops { margin-top: .7rem; border-top: 1px solid var(--od-rule); padding-top: .5rem; }
+.ddesk .dp-loops h5 { margin: 0 0 .3rem; font-size: .9rem; text-transform: uppercase; letter-spacing: .04em; color: var(--od-muted); }
+.ddesk .dp-loop { margin: 0 0 .45rem; }
+.ddesk .dp-loop-date { color: var(--od-muted); }
+.ddesk .dp-voided { text-decoration: line-through; color: var(--od-muted); }
